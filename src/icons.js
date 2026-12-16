@@ -635,3 +635,11 @@ artwork.satiety=
   line('M32 31L41 23M41 41L53 29M51 48L60 39','bc5220',4.5)+
   line('M33 34L41 27M43 44L53 34','ffbb49',2.3)+
   line('M52 66Q60 50 72 44','ffb14b',3)+dot(23,49,2.4,'ffdc79')+dot(30,53,1.7,'ffd973')
+
+// Remaining-play-time clock: same gradient-and-outline keepsake style.
+artwork.clock = dot(50,55,38,'honey','94512a',4) +
+  dot(50,55,30,'milk','dcae6e',2.5) +
+  Array.from({length:12},(_,i)=>rot(i*30,line('M50 30V35','c99558',3),50,55)).join('') +
+  line('M50 55V37','94512a',6)+line('M50 55L65 64','94512a',6)+
+  dot(50,55,4.5,'red','a93a2b',2)+
+  r(43,6,14,14,6,'honey','94512a',3.2)+gleam('M24 39Q29 28 40 24',5)

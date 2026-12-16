@@ -112,3 +112,17 @@
 @media(prefers-reduced-motion:reduce){
   .family-dialog[open],.family-puppy{animation:none}
 }
+
+/* Test-only GM entry: lives inside the parent panel and asks for its own
+   passcode before anything can be changed. */
+.family-gm-row{display:flex;justify-content:center;margin-top:calc(var(--row-gap) + 4px)}
+.family-gm{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:44px;padding:0 16px;
+  border:3px solid #fffdf2;border-radius:999px;
+  background:linear-gradient(#ffe8a8,#ffc85e);
+  box-shadow:0 3px #d79f45;color:#7a3d13;
+  font:800 .86em/1 var(--round);letter-spacing:.04em;
+}
+.family-gm .icon{width:1.35em;height:1.35em}
+.family-gm:active{transform:scale(.935) translateY(2px);filter:brightness(1.045)}

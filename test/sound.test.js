@@ -270,3 +270,18 @@ test('intro, crossfades, ducking, mute, visibility and scene reuse share one aud
   assert.equal(env.instances.length,1)
   env.finish()
 })
+
+test('the soft reminder chime is registered and emits notes when unlocked',async t=>{
+  const env=audioHarness(t)
+  const {configureAudio,unlockAudio,play}=await import('../src/sound.js?remind')
+  configureAudio({sound:true,music:false})
+  unlockAudio()
+  const [ctx]=env.instances
+  const before=ctx.osc.length
+  play('remind')
+  const added=ctx.osc.length-before
+  assert.ok(added>=4,'remind should play its two soft notes')
+  const unknown=ctx.osc.length
+  play('not-a-sound')
+  assert.equal(ctx.osc.length,unknown,'unknown sound names stay silent')
+})

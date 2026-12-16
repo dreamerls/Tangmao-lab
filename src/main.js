@@ -33,6 +33,8 @@ import {makeWorld} from './world.js'
 import {play,say,unlockAudio,hush,setMusicScene,configureAudio,playingAudio} from './sound.js'
 import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
 import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
+import {installGm} from './gm.js'
+import {createPlayClock} from './playClock.js'
 
 const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
@@ -52,7 +54,9 @@ try{
 }catch{loaded=false}
 let locked=false,editor=null
 const playLimit=createPlayLimit({onChange:syncLimit})
-const family=familyPanel(playLimit)
+const gm=installGm({get:()=>s,commit,family:{state:()=>playLimit.snapshot(),reset:()=>playLimit.reset()}})
+const family=familyPanel(playLimit,{onGm:()=>gm.requestAccess()})
+const playClock=createPlayClock()
 
 function applyProfile(){
   setAvatar(s.profile)
@@ -86,6 +90,7 @@ function syncLimit(state){
     }
   }
   family.update(state)
+  playClock.update(state, !opening)
 }
 
 function customize(first=false){
@@ -110,10 +115,13 @@ function customize(first=false){
 }
 
 function enterIsland(){
-  if(!opening||playLimit.start().locked)return
+  if(!opening)return
+  const limitState=playLimit.start()
+  if(limitState.locked)return
   heartCue=makeHeartCue(performance.now())
   opening=false
   welcome.remove()
+  playClock.update(limitState, true)
   configureAudio(s)
   world.enter()
   show()

@@ -189,10 +189,22 @@ export function createPlayLimit({
     }catch{return error(storageError)}
   }
 
+  // Test/recovery helper: forget the family PIN and restore the default daily
+  // limit. Today's recorded play time is intentionally kept.
+  function reset(){
+    if(disposed)return error(storageError)
+    try{
+      store().removeItem(settingsKey)
+      cursor=null
+      return {ok:true,state:update()}
+    }catch{return error(storageError)}
+  }
+
   return {
     start(){if(!disposed)started=true;return update()},
     pause(){started=false;return update()},
     snapshot,
+    reset,
     verify:pin=>authorize(pin),
     configure:({pin,limit,newPin}={})=>authorize(pin,{limit,newPin}),
     dispose(){

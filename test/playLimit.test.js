@@ -6,7 +6,7 @@ import {createPlayLimit} from '../src/playLimit.js'
 const min=60000,pin='067523'
 function device(at=new Date(2026,0,10,8).getTime()){
   const db=new Map()
-  const storage={getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v)}
+  const storage={getItem:k=>db.get(k)??null,setItem:(k,v)=>db.set(k,v),removeItem:k=>db.delete(k)}
   function tab(options={}){
     const doc=new EventTarget(),win=new EventTarget(),events=[]
     const control=createPlayLimit({storage,now:()=>at,doc,win,autoTick:false,
@@ -233,3 +233,24 @@ test('an outstanding authorization cannot overwrite an updated password',async()
   assert.ok((await a.verify('9167')).ok)
 })
 
+test('reset forgets the family PIN and limit, keeps today\'s clock, and needs a new PIN',async()=>{
+  const d=device(),c=d.tab()
+  c.start()
+  d.advance(5*min)
+  assert.ok((await c.configure({pin,limit:1})).ok)
+  assert.equal(c.snapshot().locked,true)
+  const usedBefore=c.snapshot().usedMs
+  const result=c.reset()
+  assert.equal(result.ok,true)
+  const state=c.snapshot()
+  assert.equal(state.hasPin,false)
+  assert.equal(state.limit,120)
+  assert.equal(state.usedMs,usedBefore)
+  assert.equal(state.locked,false)
+  // The next parent setup can choose a new PIN without knowing the old one.
+  assert.ok((await c.configure({pin:'135790',limit:45})).ok)
+  assert.equal(c.snapshot().hasPin,true)
+  assert.equal(c.snapshot().limit,45)
+  // The old PIN no longer unlocks the settings.
+  assert.equal((await c.verify(pin)).ok,false)
+})

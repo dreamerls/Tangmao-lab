@@ -57,7 +57,7 @@ function time(seconds){
   return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒'
 }
 
-export function familyPanel(control){
+export function familyPanel(control,{onGm}={}){
   const rest=restPage()
   const admin=familyDialog('admin',
     '<header><h2 id="family-admin-title" tabindex="-1" autofocus>'+icon('lock')+'家长后台</h2>'+
@@ -65,7 +65,10 @@ export function familyPanel(control){
     '<div class="family-stats"><span>今天已玩<b></b></span><span>今天还剩<b></b></span>'+
       '<div class="family-track" aria-hidden="true"><i></i></div></div>'+
     '<form novalidate autocomplete="off"></form>'+
-    '<small>设置仅保存在本机的当前浏览器中。每天零点重新计时。</small>')
+    '<small>设置仅保存在本机的当前浏览器中。每天零点重新计时。</small>'+
+    (typeof onGm==='function'?'<div class="family-gm-row">'+
+      '<button type="button" class="family-gm" aria-label="打开 GM 测试工具，需要输入 GM 口令">'+
+      icon('lock')+'GM 测试工具</button></div>':''))
   const stats=admin.querySelector('.family-stats')
   const [used,left]=stats.querySelectorAll('b')
   const meter=stats.querySelector('i')
@@ -222,6 +225,8 @@ export function familyPanel(control){
   }
   admin.addEventListener('cancel',ev=>{ev.preventDefault();close()})
   closeButton.onclick=close
+  const gmButton=admin.querySelector('.family-gm')
+  if(gmButton)gmButton.onclick=()=>onGm()
   rest.querySelector('button').onclick=open
   return {open,update}
 }
