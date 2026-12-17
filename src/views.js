@@ -2,8 +2,13 @@ import {versionLabel} from './version.js'
 import {nameOf} from './profile.js'
 import {islandTime} from './daylight.js'
 import {icon} from './icons.js'
-import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
-import {readQuestion} from './math.js'
+import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,classicLevelKeys,gradeLevels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
+import {readQuestion as readClassic} from './math.js'
+import {readQuestion as readExtended,expressionText,expressionTokens,operators,questionText,isText} from './gradeMath.js'
+const readQuestion=q=>!isText(q)&&q.c===undefined&&['+','-'].includes(q.op)&&[q.a,q.b].every(n=>Number.isInteger(n)&&n>=0&&n<=100)?readClassic(q):readExtended(q)
+const escapeText=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const answerAction=n=>'answer:'+encodeURIComponent(String(n))
+const optionClass=n=>'num '+(typeof n==='string'&&!/^\d+(\.\d+)?$/.test(n)?'text ':'')+(String(n).length>3?'wide ':'')+(String(n).length>5?'long ':'')
 
 export const i=icon
 export function button(act,content,cls='',label='',disabled=false){
@@ -127,21 +132,22 @@ export function makePanel(s,page,sub,q,which){
       emblem=q.crop
       back='garden'
     }else title=day.left||q.reward?.rewarded?'金币宝箱':'练习时间'
-    const {op,a,b,tried,answer,options}=q
-    const plus=op==='+', max=plus?a+b:a
-    const opmark=plus?'+':'−'
-    const dots=Array.from({length:max<=20?max:0},(_,j)=>{
+    const {op,a,b,c,tried,answer,options}=q
+    const plus=op==='+', simple=c===undefined&&!isText(q)
+    const max=plus?a+b:a
+    const whole=simple&&(op==='+'||op==='-')&&Number.isInteger(a)&&Number.isInteger(b)
+    const dots=Array.from({length:whole&&max<=20?max:0},(_,j)=>{
       let took=!plus&&j>=answer
       return button('count:'+j,i(plus&&j>=a?'apple':'berry'),'dot '+(took?'crossed':''),took?'拿走了':'数一数')
     })
     let line=''
-    if(max<=20){
+    if(whole&&max<=20){
       line='<div class="countline '+(max>10?'double':'')+'">'+(max?dots.join(''):'<b>0</b>')+'</div>'
-    }else{
+    }else if(whole&&max<=100){
       const tens=n=>'<div class="blocks">'+(n?'<div>'+'<b></b>'.repeat(Math.floor(n/10))+'</div><div>'+'<i></i>'.repeat(n%10)+'</div>':'0')+'</div>'
-      line='<div class="tenframes">'+tens(a)+opmark+tens(b)+'</div>'
+      line='<div class="tenframes">'+tens(a)+(plus?'+':'−')+tens(b)+'</div>'
     }
-    let status=q.done?'答对啦！':tried.length?'再试一次':'选一选'
+    let status=q.done?'答对啦！':tried.length?'再试一次':c!==undefined?'先算乘除，再算加减':'选一选'
     read=q.done?(q.reward.rewarded?'答对啦！得到'+q.reward.coins+'个金币。':'答对啦，继续加油！'):readQuestion(q)
     if(crop){
       if(q.done){
@@ -150,7 +156,13 @@ export function makePanel(s,page,sub,q,which){
       }else if(!tried.length)status='答对，提前 1 小时'
     }
     const progress='<div class="progress daily">'+(crop?i('garden')+'今天还剩 '+cropLeft(s)+' / 5':i('gift')+dailyText(day,q))+'</div>'
-    const sum='<div class="sum"><b>'+a+'</b><span>'+opmark+'</span><b>'+b+'</b><span>=</span><b class="result">'+(q.done?answer:'?')+'</b></div>'
+    let sum
+    if(isText(q)){
+      sum='<div class="sum word"><b>'+escapeText(q.prompt)+(q.done?'<br>答案：'+escapeText(answer):'')+'</b></div>'
+    }else{
+      const tokens=expressionTokens(q)
+      sum='<div class="sum'+(tokens.join(' ').length+String(answer).length>10?' long':'')+'">'+tokens.map(t=>operators.includes(t)?'<span>'+(t==='-'?'−':t)+'</span>':'<b>'+t+'</b>').join('')+'<span>=</span><b class="result">'+(q.done?answer:'?')+'</b></div>'
+    }
     let bottom
     if(q.done&&crop){
       bottom=row(big('garden','garden','回菜园'))
@@ -158,7 +170,7 @@ export function makePanel(s,page,sub,q,which){
       const prize=q.reward.rewarded?'<div class="earned">'+i('coin')+'+'+q.reward.coins+(q.reward.bonus?i('yarn')+'+1':'')+'</div>':'<span class="practice">'+i('star')+'练习成功</span>'
       bottom=row(prize+big('next','star','下一题'))
     }else{
-      bottom='<div class="answers">'+options.map(n=>button('answer:'+n,n,'num '+(n===q.hint?'ruled-out':tried.includes(n)?'oops':''),'选 '+n,tried.includes(n)||n===q.hint)).join('')+'</div>'
+      bottom='<div class="answers">'+options.map(n=>button(answerAction(n),escapeText(n),optionClass(n)+(n===q.hint?'ruled-out':tried.includes(n)?'oops':''),'选 '+escapeText(n),tried.includes(n)||n===q.hint)).join('')+'</div>'
     }
     body='<div class="quiz-tools">'+progress+petHint(s,q)+'</div>'+sum+line+'<div id="quiz-feedback" class="prompt">'+status+'</div>'+bottom
     wallet=!crop
@@ -344,11 +356,13 @@ export function makePanel(s,page,sub,q,which){
   }else if(page==='settings'){
     title='小岛设置';cls='options'
     const time=islandTime(Date.now(),s.morningAt)
-    const tabLevels=['plus','10','20','50','100'].map(k=>button('level:'+k,levels[k],'mode '+(s.level===k?'chosen':''))).join('')
+    const levelButtons=keys=>keys.map(k=>button('level:'+k,levels[k],'mode '+(s.level===k?'chosen':''))).join('')
+    const tabLevels=levelButtons(classicLevelKeys)
+    const gradeTabs=levelButtons(Object.keys(gradeLevels))
     read='这里可以选择题目难度，打开或关闭声音。'
     const toggle=(key,label,val)=>button(key,label+'<span class="switch '+(val?'on':'')+'"></span>','toggle')
     body='<div class="island-manage">'+button('customize',i('player')+'我的形象')+button('parents',i('lock')+'家长后台')+'</div>'+
-    '<div class="day-state">'+i(time.night?'star':'outside')+(time.night?'夜晚':'白天')+'　'+time.changeAt+(time.night?' 天亮':' 天黑')+'</div><h3>数学难度</h3><div class="modes ranges">'+tabLevels+'</div><div class="allowance"><h3>每日奖励</h3>'+rewardLimits.map(n=>button('limit:'+n,n+' 题','mode '+(s.limit===n?'chosen':''))).join('')+'</div><p class="rules">宝箱和钓鱼共用，今天还可领 '+day.left+' 次。<br>每天登录、答题、小游戏各 50 金币，共 150。祈福和卖宝藏另算。</p><div class="modes">'+toggle('audio','声音和朗读',s.sound)+toggle('music','背景音乐',s.music&&s.sound)+'</div>'+
+    '<div class="day-state">'+i(time.night?'star':'outside')+(time.night?'夜晚':'白天')+'　'+time.changeAt+(time.night?' 天亮':' 天黑')+'</div><h3>数学难度</h3><div class="modes ranges">'+tabLevels+'</div><h3>年级题库 · 独立 Mod</h3><div class="modes ranges grade-ranges">'+gradeTabs+'</div><div class="allowance"><h3>每日奖励</h3>'+rewardLimits.map(n=>button('limit:'+n,n+' 题','mode '+(s.limit===n?'chosen':''))).join('')+'</div><p class="rules">宝箱和钓鱼共用，今天还可领 '+day.left+' 次。<br>每天登录、答题、小游戏各 50 金币，共 150。祈福和卖宝藏另算。</p><div class="modes">'+toggle('audio','声音和朗读',s.sound)+toggle('music','背景音乐',s.music&&s.sound)+'</div>'+
     '<p class="rules">朗读需要设备上有可用的中文语音。</p>'+
     '<div class="details">完成 <b>'+s.total+'</b> 题　·　一次答对 <b>'+s.first+'</b> 题　·　收菜 <b>'+s.harvests+'</b> 次</div>'+
     row(big('recent','star','练习记录','small')+big('guide','map','怎么玩','small gold'))+
@@ -357,7 +371,7 @@ export function makePanel(s,page,sub,q,which){
   }else if(page==='recent'){
     title='练习记录';emblem='star';back='settings'
     read='最近完成的十道题。'
-    body='<div class="record">'+(s.recent.length?s.recent.map(k=>'<div><b>'+k.a+' '+(k.op==='+'?'+':'−')+' '+k.b+' = '+k.answer+'</b><span>'+i(k.ok?'star':'heart')+(k.ok?'一次答对':k.miss?'小鱼游走了':'再试成功')+'</span></div>').join(''):'还没有答题记录')+'</div>'+row(big('math','math','去答题','gold'))
+    body='<div class="record">'+(s.recent.length?s.recent.map(k=>'<div><b>'+(isText(k)?escapeText(k.prompt)+' '+escapeText(k.answer):escapeText(expressionText(k))+' = '+escapeText(k.answer))+'</b><span>'+i(k.ok?'star':'heart')+(k.ok?'一次答对':k.miss?'小鱼游走了':'再试成功')+'</span></div>').join(''):'还没有答题记录')+'</div>'+row(big('math','math','去答题','gold'))
   }else if(page==='restore'){
     title='导入进度';emblem='bag';back='settings';cls='narrow'
     body='<div class="portrait">'+i('bag')+'</div><div class="greeting">替换当前游戏进度？</div><div class="details">'+sub+'</div>'+row(big('confirm','check','确认导入')+big('settings','back','取消','gold'))
@@ -373,14 +387,15 @@ export function makePanel(s,page,sub,q,which){
 }
 
 export function fishing(q,s){
-  const math='<b>'+q.a+' '+(q.op==='+'?'+':'−')+' '+q.b+' = '+(q.done?q.answer:'?')+'</b>'
-  const bar='<div class="route catch-sum">'+i('fish')+math+ib('say','speak','再听一遍')+ib('exit','close','回小岛')+'</div>'
+  const shown=questionText(q)
+  const math='<b'+(isText(q)?' class="word"':shown.length+String(q.done?q.answer:'?').length>9?' class="long"':'')+'>'+escapeText(shown)+(isText(q)?(q.done?'<br>答案：'+escapeText(q.answer):''):' = '+(q.done?q.answer:'?'))+'</b>'
+  const bar='<div class="route catch-sum'+(isText(q)?' word':'')+'">'+i('fish')+math+ib('say','speak','再听一遍')+ib('exit','close','回小岛')+'</div>'
   const day=dailyStatus(s)
   const left=fishingLeft(s)
   const daily='<div class="fish-daily">'+i('fish')+'还剩 '+left+' / 5<span>'+dailyText(day,q)+'</span></div>'
   const reward=q.reward?.miss?'小鱼游走啦':qty('fish','+1')+(q.reward?.rewarded?coins('+'+q.reward.coins)+(q.reward.bonus?qty('yarn','+1'):''):'')
   const actions=q.done?'<div class="catch-result">'+reward+(left?big('next','fish','再钓一次','small gold'):big('exit','outside','回小岛','small gold'))+'</div>':
-    q.options.map((n,k)=>button('answer:'+n,'<span>'+n+'</span>','swimmer fish-'+k+(n===q.hint?' ruled-out':q.tried.includes(n)?' miss':''),'小鱼 '+n,q.tried.includes(n)||n===q.hint)).join('')
+    q.options.map((n,k)=>button(answerAction(n),'<span>'+escapeText(n)+'</span>','swimmer fish-'+k+((typeof n==='string'&&!/^\d+(\.\d+)?$/.test(n))||String(n).length>3?' wide':'')+(n===q.hint?' ruled-out':q.tried.includes(n)?' miss':''),'小鱼 '+escapeText(n),q.tried.includes(n)||n===q.hint)).join('')
   const read=q.done?(q.reward.miss?'哎呀，小鱼游走啦！':'答对啦！得到一条小鱼。'):'找一找，哪条小鱼是答案？'+readQuestion(q)
   return {read,html:bar+daily+actions+petHint(s,q)}
 }

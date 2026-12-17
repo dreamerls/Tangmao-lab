@@ -1,10 +1,12 @@
 import {normalizeProfile} from './profile.js'
 import {nextQuestion} from './math.js'
+import {nextQuestion as gradeQuestion,operators,valueOf} from './gradeMath.js'
 import {mushroomLevels} from './mushroom.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 
 // Keep the release slot stable across updates. Trial saves stay in their original slot.
 export const key='paw-island.community.v1'
+export const gradeModSaveKey='paw-island.mod.grade-bank.v1'
 export const homeLimit=5
 export const animals={
   dog:{species:'黑色小狗',name:'豆豆',price:0,fav:'corn',voice:'bark',heartY:1.76},
@@ -64,7 +66,9 @@ export const cost={
   dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
-export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
+export const classicLevelKeys=['plus','10','20','50','100']
+export const gradeLevels=Object.freeze(Object.fromEntries('一二三四五六'.split('').flatMap((name,i)=>['a','b'].map((term,j)=>['g'+(i+1)+term,name+'年级'+(j?'下':'上')]))))
+export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减',...gradeLevels}
 export const rewardLimits=[5,10,15]
 export const poolHintPrice=50
 export const invitationCost=10
@@ -159,7 +163,12 @@ function validDaily(daily,total){
 }
 export function validate(state){
   const has=(dict,k)=>typeof k==='string'&&Object.hasOwn(dict,k)
-  const expression=q=>int(q?.a,100)&&int(q?.b,100)&&['+','-'].includes(q.op)&&int(q.op==='+'?q.a+q.b:q.a-q.b,100)
+  const number=n=>Number.isFinite(n)&&n>=0&&n<=100000000&&Math.abs(n*100-Math.round(n*100))<1e-5
+  const word=v=>typeof v==='string'&&v.trim().length>0&&v.length<=300
+  const expression=q=>q?.prompt!==undefined?word(q.prompt):
+    !!q&&operators.includes(q.op)&&number(q.a)&&number(q.b)&&
+      (q.c===undefined||operators.includes(q.op2)&&number(q.c))&&number(valueOf(q))
+  const record=q=>expression(q)&&(q.prompt!==undefined?word(q.answer):q.answer===valueOf(q))
   if(!state||state.version!==1||!has(levels,state.level)||!has(animals,state.active)||
     typeof state.sound!=='boolean'||typeof state.music!=='boolean'||typeof state.today!=='string'||
     !['coins','total','first','harvests','rounds'].every(k=>int(state[k]))||
@@ -180,7 +189,7 @@ export function validate(state){
     !state.taken.every(k=>['leaf','wood','shell'].includes(k))||
     state.first>state.total||(state.last!==null&&!expression(state.last))||
     !Array.isArray(state.recent)||state.recent.length>10||state.recent.length>state.total||
-    !state.recent.every(q=>expression(q)&&q.answer===(q.op==='+'?q.a+q.b:q.a-q.b)&&typeof q.ok==='boolean'&&
+    !state.recent.every(q=>record(q)&&typeof q.ok==='boolean'&&
       (!Object.hasOwn(q,'miss')||typeof q.miss==='boolean'&&!(q.miss&&q.ok))))throw Error('存档不完整')
   const firstInHistory=state.recent.filter(q=>q.ok).length
   if(firstInHistory>state.first||state.recent.length-firstInHistory>state.total-state.first)throw Error('练习记录不完整')
@@ -495,7 +504,8 @@ export function gather(s,id){
 }
 const currentQuestions=new WeakMap()
 export function question(s){
-  const q={...nextQuestion(s.level,s.last),tried:[],hint:null,done:false}
+  const generate=Object.hasOwn(gradeLevels,s.level)?gradeQuestion:nextQuestion
+  const q={...generate(s.level,s.last),tried:[],hint:null,done:false}
   currentQuestions.set(s,{q,date:today()})
   return q
 }
@@ -617,7 +627,7 @@ function recordAnswer(s,q,n,singleTry=false){
   q.done=true;s.total++
   const ok=!q.tried.length
   if(ok)s.first++
-  s.last={a:q.a,b:q.b,op:q.op}
+  s.last=q.prompt!==undefined?{prompt:q.prompt}:q.c===undefined?{a:q.a,b:q.b,op:q.op}:{a:q.a,b:q.b,op:q.op,c:q.c,op2:q.op2}
   const record={...s.last,answer:q.answer,ok}
   if(miss)record.miss=true
   else addXp(s,5)

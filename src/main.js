@@ -31,7 +31,7 @@ import {atlas,alignMap,alignLand,alignDoors,alignNeighbors,floatingControls} fro
 import {seaside} from './seaside.js'
 import {makeWorld} from './world.js'
 import {play,say,unlockAudio,hush,setMusicScene,configureAudio,playingAudio} from './sound.js'
-import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits} from './game.js'
+import {pray,catchButterfly,treasureValues,sellTreasure,gradeModSaveKey as key,animals,names,gear,toys,cans,login,ingredients,gather,remainingHarvest,newGame,validate,buy,adopt,buyShip,startCooking,finishCooking,redeemInvitation,startGroveRound,feed,love,garden,cropLeft,cropQuestion,answerCrop,fishingLeft,answerFishing,question,answer,give,today,waterAll,hint,canGoOut,moodValue,playWithToy,playerRank,addXp,dailyStatus,rewardLimits,levels} from './game.js'
 import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
 
 const $=sel=>document.querySelector(sel)
@@ -948,7 +948,7 @@ function run(value,confirmed=false){
       const n=hint(s,q)
       if(n==null)break
       commit()
-      const el=game.querySelector('[data-act="answer:'+n+'"]')
+      const el=game.querySelector('[data-act="answer:'+encodeURIComponent(String(n))+'"]')
       if(el){el.classList.add('ruled-out');el.disabled=true}
       game.querySelector('[data-act="hint"]')?.remove()
       say('这个不对，再看看另外两个吧。')
@@ -993,7 +993,7 @@ function run(value,confirmed=false){
       if(page==='settings')show(page,'',false)
       if(s.sound)play('open')
       break
-    case 'level':s.level=k;q=null;notifyChanged('已选好难度','check');break
+    case 'level':if(Object.hasOwn(levels,k)){s.level=k;q=null;notifyChanged('已选好难度','check')}break
     case 'backup':backup();break
     case 'restore':loadSave();break
     case 'confirm':
@@ -1013,7 +1013,9 @@ function run(value,confirmed=false){
       if(!['math','fishing','cropQuiz'].includes(page)||!q)break
       if(checkCropTime())break
       const answerFn=page==='cropQuiz'?answerCrop:page==='fishing'?answerFishing:answer
-      const result=answerFn(s,q,Number(k))
+      const selected=q.options.find(n=>encodeURIComponent(String(n))===k)
+      if(selected===undefined)break
+      const result=answerFn(s,q,selected)
       if(result===null)break
       if(result){
         q.reward=result
@@ -1029,7 +1031,7 @@ function run(value,confirmed=false){
         const btn=dialog.querySelector('[data-act="answer:'+k+'"]')
         btn.disabled=true;btn.classList.add('oops')
         $('#quiz-feedback').textContent='再试一次'
-        say(q.a+q.b<=20||q.a<=20&&q.op==='-'?'没关系，点点水果，数一数。':'再试一次，你可以的。')
+        say(q.c===undefined&&(q.op==='+'||q.op==='-')&&Number.isInteger(q.a)&&Number.isInteger(q.b)&&(q.op==='+'?q.a+q.b:q.a)<=20?'没关系，点点水果，数一数。':'再试一次，你可以的。')
       }
       break
     }
