@@ -10,67 +10,115 @@ import {icon} from './icons.js'
 // the owl behind it (x=0). `tasks` and `achievements` sit on the counter's
 // two inner stands (left / right of the owl); `left` / `right` stay on the
 // walkable side wings so the room walk still has two side goals.
+// 24 fixed random HH:MM times for the archive boxes: a fixed seed gives the
+// same list on every visit; they are all distinct, never sorted, and never the
+// local minute at load time (nor the following minute). They are static and
+// never follow the real clock.
+export function minutesToHM(mins){
+  return String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0')
+}
+export const archiveClockTimes=(()=>{
+  const rng=randomSequence(0x51A7C0DE)
+  const fmt=d=>String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')
+  const t0=new Date(),skip=new Set([fmt(t0),fmt(new Date(t0.getTime()+60000))])
+  const out=[],seen=new Set()
+  while(out.length<24){
+    const mins=Math.floor(rng()*1440),t=minutesToHM(mins)
+    if(seen.has(mins)||skip.has(t))continue
+    seen.add(mins);out.push(t)
+  }
+  return out
+})()
+
+// Where the girl, her companion and the clickable spots live in the fourth
+// indoor room. The clock hall is now split in two by a full-length counter:
+// the entrance side (z > counter front) is the customer floor; the owl, the
+// pendulum clock and the archive wall behind it are staff-only and unreachable.
 export const bankSpots={
   girl:[.15,3.5],
   pet:[-1.55,3.42],
-  owl:[0,-.42],
-  tasks:[-1.5,1.32],
-  achievements:[1.5,1.32],
-  left:[-3.3,-1.2],
-  right:[4.4,-1.2]
+  owl:[0,-1.15],
+  tasks:[-1.5,.1],
+  achievements:[1.5,.1],
+  left:[-4.6,2.4],
+  right:[4.6,2.4]
 }
 
 // The eight counter items in the exact left → right order requested:
 // hourglass · brass clock · time-contract scroll · daily-task stand ·
 // achievement books · silver quill · brass seal · starlight jar.
-// `tasks` and `books` sit at the same depth near the owl (left / right).
+// On the long straight counter the six decorative pieces are spread out a
+// little; the two interactive stands stay near the owl (left / right).
 export const bankCounterItems=[
-  {id:'hourglass',x:-2.50,z:.07},
-  {id:'deskClock',x:-2.22,z:.44},
-  {id:'scroll',x:-1.93,z:.72},
-  {id:'tasks',x:-1.50,z:1.32},
-  {id:'books',x:1.50,z:1.32},
-  {id:'quill',x:1.93,z:.72},
-  {id:'seal',x:2.22,z:.44},
-  {id:'starJar',x:2.50,z:.07}
+  {id:'hourglass',x:-4.25,z:.10},
+  {id:'deskClock',x:-3.55,z:.10},
+  {id:'scroll',x:-2.90,z:.10},
+  {id:'tasks',x:-1.50,z:.10},
+  {id:'books',x:1.50,z:.10},
+  {id:'quill',x:2.90,z:.10},
+  {id:'seal',x:3.55,z:.10},
+  {id:'starJar',x:4.25,z:.10}
 ]
 
-// Layout shared by the built archive room and the revision tests.
+// Layout shared by the built clock hall and the revision tests.
 export const bankLayout={
   wall:{back:-4.64,side:6.56,top:4.7,wainscotTop:1.08},
-  // centred light-beige curved counter: outer radius 3.32 at ±.98 rad →
-  // 5.515 wide, 0.76 deep; top surface at y = 1.0.
-  counter:{x:0,z:-1.55,outerRadius:3.32,innerRadius:2.56,angle:.98,width:5.515,depth:.76,top:1.0},
-  owl:{x:0,y:.03,z:-.42,scale:.93},
+  // full-length deep-brown wood-grain counter: 13.0 wide, wall to wall, top y=1.0,
+  // z from -.36 to .56. It seals the customer floor from the staff area.
+  counter:{x:0,z:.10,depth:.92,length:13.0,x1:-6.5,x2:6.5,top:1.0,back:-.36,front:.56},
+  owl:{x:0,y:.08,z:-1.15,scale:.80},
   counterItems:bankCounterItems,
-  // tall, dark archive cabinets either side of the centre archway: 4 tiers ×
-  // 4 items, top tier = 8 time capsules, the other 24 are numbered archive
-  // boxes (01–32 with geometric brass digits).
   archive:{
     cabinets:[{x1:-6.05,x2:-1.42,top:3.72},{x1:1.42,x2:6.05,top:3.72}],
-    tiers:4,itemsPerTier:4,boxes:24,capsules:8,firstNumber:1,lastNumber:32,
-    shelfY:[.48,1.28,2.08,2.88],tierY:[.79,1.59,2.39,3.19]
+    tiers:4,itemsPerTier:4,boxes:24,capsules:8,
+    shelfY:[.48,1.28,2.08,2.88],tierY:[.79,1.59,2.39,3.19],
+    // 24 random HH:MM for the metal archive boxes, in reading order: left
+    // cabinet (top box row → bottom), then right cabinet. Capsules stay unnumbered.
+    boxClocks:(()=>{
+      const out=[]
+      for(const cab of [{x1:-6.05,x2:-1.42},{x1:1.42,x2:6.05}]){
+        const cx=(cab.x1+cab.x2)/2
+        for(const ty of [2.39,1.59,.79])for(const dx of [-1.55,-.52,.52,1.55])out.push({x:cx+dx,y:ty})
+      }
+      return out.map((o,i)=>({...o,time:archiveClockTimes[i]}))
+    })()
   },
-  // faint blue spacetime portal arch in the middle of the back wall; purely
-  // decorative, its rim glow and light beads drift slowly (off for reduced motion).
+  // faint blue spacetime portal arch in the middle of the back wall. Its centre
+  // now holds a big analog local-time clock; the clock and 14 floating stars bob
+  // together (amp .07 world, 2.8 s period). The old rim beads still drift.
   portal:{x:0,bottom:.2,spring:2.66,outerHalf:1.34,innerHalf:.96,top:4.0,
-    glowInner:.985,glowOuter:1.065,beads:12,beadSpeed:.052,cycle:9},
-  // round wall clocks above the cabinets: alternating big / small sizes
+    glowInner:.985,glowOuter:1.065,beads:12,beadSpeed:.052,
+    clock:{x:0,y:1.62,r:.56},bob:{amp:.07,period:2.8,stars:14}},
+  // six original round wall clocks + four new staggered ones = ten analog clocks
   clocks:[{x:-4.60,y:4.14,r:.34},{x:-2.92,y:4.18,r:.2},{x:-5.82,y:4.18,r:.16},
-    {x:4.60,y:4.14,r:.34},{x:2.92,y:4.18,r:.2},{x:5.82,y:4.18,r:.16}],
+    {x:4.60,y:4.14,r:.34},{x:2.92,y:4.18,r:.2},{x:5.82,y:4.18,r:.16},
+    {x:-3.75,y:4.13,r:.26},{x:3.75,y:4.13,r:.26},{x:-1.72,y:4.18,r:.15},{x:1.72,y:4.18,r:.15}],
+  // three live local-time numeral clocks: wall HH:MM + wall HH:MM:SS above the
+  // portal, and a little desk HH:MM clock at the left end of the counter.
+  digitalClocks:[
+    {id:'wallHM',kind:'wall',x:-.72,y:4.27,z:-4.50,digitZ:-4.42,digits:4,size:.20,color:0xffe08a,w:1.06,h:.40,seconds:false},
+    {id:'wallHMS',kind:'wall',x:.72,y:4.27,z:-4.50,digitZ:-4.42,digits:6,size:.17,color:0x9df2d8,w:1.20,h:.40,seconds:true},
+    {id:'deskHM',kind:'desk',x:-4.95,y:1.19,z:.10,digitZ:.268,digits:4,size:.17,color:0xffe08a,w:.70,h:.28,seconds:false}
+  ],
+  // grandfather clock to the owl's right, behind the counter, local time +
+  // slow pendulum (amp .14 rad, 2.4 s). Decorative: no hotspot, no sound.
+  pendulumClock:{x:2.2,z:-1.55,height:1.95,dialY:1.57,dialR:.28,amp:.14,period:2.4,bobLen:.58,bobR:.105},
   floor:{tile:.68,cols:19,rows:13,colors:[0xfbf4e3,0xe4f0ec],medallion:{x:0,z:2.65,r:1.5}},
   cornerHourglasses:[[-5.95,3.35],[5.95,3.35]],
+  // little extras at the counter ends (decorative only; no hotspots, no sound)
+  decor:{pocketWatches:[[-6.02,.14],[6.02,.14]],miniHourglasses:[[-5.66,.16],[5.66,.16]]},
   pendant:false
 }
 
 // Hotspot boxes for bankView(): the owl's head+chest, the task stand on the
 // counter's left inner side, and the achievement books on its right.
-// x is the overlay anchor (label centre) and z the anchor depth. Checked at
-// 1280×800 and 390×844: no two boxes intersect, and each box covers its item.
+// The task/book boxes sit just outside the owl's box at both target viewports
+// (so they may overlap it vertically but never intersect), and each covers
+// its countertop prop. CSS moves their labels under the props (see bankView).
 export const bankHotspots={
-  owl:{x:0,y:1.8,z:-.42,w:1.9,h:2.5},
-  tasks:{x:-1.68,y:.34,z:1.32,w:1.4,h:1.9},
-  achievements:{x:1.68,y:.34,z:1.32,w:1.4,h:1.9}
+  owl:{x:0,y:1.9,z:-.42,w:1.6,h:1.48},
+  tasks:{x:-2.05,y:1.066,z:.10,w:2.0,h:1.4},
+  achievements:{x:2.05,y:1.066,z:.10,w:2.0,h:1.4}
 }
 
 // The three touch targets required by the banking UI, reusing home.css's
@@ -86,21 +134,22 @@ export function bankView(){
     button(act,'<span>'+icon(ico)+label+'</span>','furniture',aria)+'</div>'
   const big=(act,id,title)=>button(act,icon(id)+'<span>'+title+'</span>','big small','出门')
   const o=bankHotspots.owl,t=bankHotspots.tasks,a=bankHotspots.achievements
-  // On phones the three labels have to share a much smaller room: the task and
-  // book labels are lifted 20px off their (tall) boxes, and the owl's name sits
-  // above its box instead of over the bow tie. The hotspots themselves do not move.
+  // The hotspots' anchors sit outside the two countertop stands so the boxes
+  // clear the owl box on both a 1280×800 and a 390×844 screen. The labels are
+  // nudged back under their props on desktop (and stay anchor-centred on the
+  // phone). On phones the owl's name sits above its box; the 44px floor keeps
+  // every touch target ≥44px without letting the three boxes intersect.
   const css='<style>'+
-    '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:translateY(calc(-1.04 * var(--u)))}'+
-    '.bank-world .spot-owl .furniture span{transform:translateY(calc(.62 * var(--u)))}'+
+    '.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'+
+    '.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'+
+    '.bank-world .spot-owl .furniture span{transform:translateY(calc(.42 * var(--u)))}'+
     '@media(max-width:640px){'+
       '.bank-world .at-home{width:max(44px,var(--w)*var(--u));height:max(44px,var(--h)*var(--u))}'+
       '.bank-world .at-home .furniture span{font-size:10px;padding:.04em .3em .07em;gap:.12em}'+
       '.bank-world .at-home .furniture .icon{width:1.15em;height:1.15em}'+
-      '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:translateY(calc(-.9 * var(--u)))}'+
+      '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:none}'+
       '.bank-world .spot-owl .furniture span{bottom:calc(100% + .32 * var(--u));transform:none}'+
     '}</style>'
-  // The old wall-side nickname "星光成就墙" is gone from the UI; the
-  // achievement entry is now the coloured books group on the counter.
   return css+
     '<div class="home-world bank-world">'+
     spot('starBank:owl','owl','猫头鹰管理员','和猫头鹰管理员办理星光银行',o.x,o.y,o.z,o.w,o.h,'owl')+
@@ -294,24 +343,11 @@ export function buildOwl({zzz=false}={}){
     }
     wings.push(w)
   }
-  // small dark bank bow tie at the collar: two soft indigo wings, a deep teal
-  // knot and a tiny gold star button. It sits right under the beak, a little
-  // above the star badge, so both read clearly and never cover each other.
-  const bowtie=group(torso,0,.42,.68)
-  for(const s of [-1,1]){
-    ball(bowtie,0x2b3358,s*.155,0,0,.17,.085,.06,14).rotation.z=s*.26
-    ball(bowtie,0x3d4a76,s*.15,.014,.032,.10,.032,.035,10).rotation.z=s*.26
-    box(bowtie,0x1d2543,s*.075,-.07,-.005,.085,.125,.035,.022).rotation.z=s*.34
-  }
-  ball(bowtie,0x1f5a57,0,0,.052,.062,.082,.065,12)
-  const bowStar=starMesh(bowtie,0xffd766,0,0,.115,.056,.016,0)
-  ball(bowtie,0xfff2c0,0,.03,.132,.016,.016,.012,8)
-
-  // golden star badge pinned on the chest below the bow tie (slightly smaller
-  // ring so the bow tie + badge both fit comfortably above the counter edge).
-  ring(torso,0xfff0b0,0,0,.65,.145,.030,22)
-  starMesh(torso,gold,0,0,.655,.125,.042)
-  ball(torso,0xfff3b4,0,.068,.705,.04,.04,.03,9)
+  // golden star badge pinned at the centre of the chest (the old dark bow tie
+  // is gone for good; the badge is back at its full, centred chest size).
+  const badgeRing=ring(torso,0xfff0b0,0,.08,.66,.155,.032,22)
+  const badgeStar=starMesh(torso,gold,0,.08,.665,.135,.045)
+  ball(torso,0xfff3b4,0,.152,.715,.045,.045,.035,9)
 
   const head=group(torso,0,.87,.06)
   ball(head,0xfffcf5,0,0,0,.74,.64,.62,22)
@@ -392,7 +428,7 @@ export function buildOwl({zzz=false}={}){
   // tiny freckle dots on the cheeks
   for(const s of [-1,1])for(const j of [-1,1])ball(head,0xff8e7e,s*(.475+.06*j),-.125+.05*j,.50,.021,.021,.018,7)
 
-  root.userData.owl={torso,head,faceMask,eyes,eyelids,arcs,rims,globes,earTufts,wings,wingFeathers,bowtie,bowStar,beak,lowerBeak,sheen}
+  root.userData.owl={torso,head,faceMask,eyes,eyelids,arcs,rims,globes,earTufts,wings,wingFeathers,badgeRing,badgeStar,beak,lowerBeak,sheen}
 
   let zzzGroup=null,zzzMats=null
   if(zzz&&typeof document!=='undefined'){
@@ -489,6 +525,38 @@ function segNumber(parent,str,x,y,z,s,color=0xffe3a2,depth=.014){
   }
 }
 
+// Seven-segment layout shared by the static archive-box clocks and the live ones.
+const SEG7=[[0,.42,.62,.15],[.42,.21,.15,.36],[.42,-.21,.15,.36],[0,-.42,.62,.15],[-.42,-.21,.15,.36],[-.42,.21,.15,.36],[0,0,.62,.15]]
+// Draw a "HH:MM" or "HH:MM:SS" string as static seven-segment digits (used for
+// the 24 archive-box clocks). Colons are two small squares; width auto-centres.
+function segTime(parent,text,x,y,z,s,color,depth=.016){
+  const dw=.62*s,gap=.18*s,cw=.24*s,chars=[...text]
+  const widths=chars.map(ch=>ch===':'?cw:dw)
+  const total=widths.reduce((a,b)=>a+b,0)+gap*(chars.length-1)
+  let cx=x-total/2
+  for(let i=0;i<chars.length;i++){
+    const ch=chars[i],w=widths[i],mx=cx+w/2
+    if(ch===':'){
+      for(const sy of [-1,1])box(parent,color,mx,y+sy*.20*s,z,cw*.52,cw*.52,depth,.004)
+    } else {
+      const on=DIGIT_ON[ch]||[]
+      for(let j=0;j<7;j++)if(on[j])box(parent,color,mx+SEG7[j][0]*s,y+SEG7[j][1]*s,z,SEG7[j][2]*s,SEG7[j][3]*s,depth,.004)
+    }
+    cx+=w+gap
+  }
+}
+// Local wall-clock angles (radians, clockwise from 12). The second hand steps
+// once a second; minute and hour hands follow (continuous, so they move with it).
+export function clockAngles(date){
+  const h=date.getHours(),m=date.getMinutes(),s=date.getSeconds()
+  return {hour:((h%12)+m/60+s/3600)*Math.PI/6,minute:(m+s/60)*Math.PI/30,second:s*Math.PI/30}
+}
+export function clockStrings(date){
+  const p=n=>String(n).padStart(2,'0')
+  const hm=p(date.getHours())+':'+p(date.getMinutes())
+  return {hm,hms:hm+':'+p(date.getSeconds())}
+}
+
 export function buildStarBankInterior(scene,opts={}){
   const g=group(),rng=randomSequence(914)
   const sysReduced=typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -501,7 +569,7 @@ export function buildStarBankInterior(scene,opts={}){
   {
     const F=L.floor,t=F.tile
     const x0=-(F.cols*t)/2,z0=-4.5
-    const even=[0xfbf4e3,0xf8efdb,0xfdf8ec],odd=[0xeef7f3,0xe4efeb,0xeef7f3]
+    const even=[0xfffdf8,0xfffbf3,0xfffffc],odd=[0xf7fcfa,0xf2f9f6,0xf9fdfb]
     for(let r=0;r<F.rows;r++)for(let c=0;c<F.cols;c++){
       const pal=(r+c)%2===0?even:odd
       box(g,pal[(r*3+c*5)%3],x0+(c+.5)*t,.012,z0+(r+.5)*t,t-.024,.03,t-.024,.012)
@@ -519,40 +587,41 @@ export function buildStarBankInterior(scene,opts={}){
   }
 
   // ---- walls: warm plaster above a dark walnut wainscot (no stripes) ----
-  const plaster=0xfcf5e8
+  const plaster=0xfff9ee
   box(g,plaster,0,2.35,-4.64,13.1,4.7,.18,.06)
   for(const s of [-1,1])box(g,plaster,s*6.56,2.35,-.15,.18,4.7,8.85,.06)
-  box(g,0x8f6d52,0,.58,-4.52,12.95,1.05,.09,.035)
-  for(const s of [-1,1])box(g,0x8f6d52,s*6.44,.58,-.15,.09,1.05,8.6,.035)
+  box(g,0xb59270,0,.58,-4.52,12.95,1.05,.09,.035)
+  for(const s of [-1,1])box(g,0xb59270,s*6.44,.58,-.15,.09,1.05,8.6,.035)
   box(g,0xd7b372,0,1.115,-4.5,13.0,.075,.12,.03)
   for(const s of [-1,1])box(g,0xd7b372,s*6.42,1.115,-.15,.12,.075,8.65,.03)
-  box(g,0x6d5140,0,.16,-4.49,13.02,.18,.12,.03)
-  for(const s of [-1,1])box(g,0x6d5140,s*6.41,.16,-.15,.12,.18,8.65,.03)
-  for(let x=-5.52;x<=5.55;x+=.92)box(g,0xab8969,x,.6,-4.46,.055,.82,.045,.02)
-  box(g,0x856450,0,4.6,-4.49,12.98,.2,.2,.045)
+  box(g,0x987a60,0,.16,-4.49,13.02,.18,.12,.03)
+  for(const s of [-1,1])box(g,0x987a60,s*6.41,.16,-.15,.12,.18,8.65,.03)
+  for(let x=-5.52;x<=5.55;x+=.92)box(g,0xd2b18c,x,.6,-4.46,.055,.82,.045,.02)
+  box(g,0xb29072,0,4.6,-4.49,12.98,.2,.2,.045)
   box(g,0xd6bd93,0,4.49,-4.505,13.0,.055,.14,.03)
-  for(const s of [-1,1])box(g,0x856450,s*6.42,4.6,-.15,.16,.2,8.8,.04)
-  for(const s of [-1,1])for(const z of [-4.52,4.30])box(g,0x856450,s*6.46,2.35,z,.17,4.62,.17,.04)
-  for(const s of [-1,1])box(g,0x856450,s*6.46,2.35,-.12,.16,4.62,.15,.04)
+  for(const s of [-1,1])box(g,0xb29072,s*6.42,4.6,-.15,.16,.2,8.8,.04)
+  for(const s of [-1,1])for(const z of [-4.52,4.30])box(g,0xb29072,s*6.46,2.35,z,.17,4.62,.17,.04)
+  for(const s of [-1,1])box(g,0xb29072,s*6.46,2.35,-.12,.16,4.62,.15,.04)
 
   // ---- the tall dark archive cabinets (left and right of the portal) ----
   const CAB=L.archive
-  const boxTones=[0xc47a5f,0x4e9790,0x5b7fa8,0xb99755,0xad798e,0x85a489,0xd3a063,0x658da4,0xe4cea5,0xcaa980]
-  const boxLight=[0xe8ce9e,0x93d3c9,0xa5bcdc,0xd8bd7c,0xd0a7b6,0xaac6a7,0xe6bd87,0xa9c2ce,0xf1e1bc,0xddc49e]
-  function archiveBox(x,y,num){
-    const w=.92,h=.44,d=.26,i=num%boxTones.length
+  const boxTones=[0xefb79c,0x98d2cc,0xaac5e2,0xeacf9b,0xe1bcca,0xc7ddcf,0xf7d6a8,0xafcbdb,0xf9ecd7,0xf2dcc0]
+  const boxLight=[0xf1d9ae,0xaee3db,0xbbd0e6,0xe6cc95,0xdec0cb,0xc0d8c3,0xf2d3a5,0xbdd4de,0xf9edcf,0xf3e2c2]
+  function archiveBox(x,y,time,idx){
+    const w=.92,h=.44,d=.26,i=idx%boxTones.length
     box(g,boxTones[i],x,y,-4.14,w,h,d,.035)
-    box(g,boxLight[i],x,y+.155,-4.0,w-.06,.055,.028,.01)
-    // brass label holder + dark inset + geometric two-digit number
-    box(g,0xe1b768,x,y+.01,-3.995,.46,.28,.032,.024)
-    box(g,0x2b241f,x,y+.01,-3.976,.385,.21,.02,.014)
-    segNumber(g,String(num).padStart(2,'0'),x,y+.01,-3.96,.21,0xffe9b0,.018)
-    // metal pull + corner studs
-    box(g,0xb29461,x,y-.11,-3.994,.17,.032,.03,.012)
-    for(const sx of [-1,1])ball(g,0xe1b768,x+sx*(w/2-.07),y+.16,-4.0,.024,.024,.02,8)
+    box(g,boxLight[i],x,y+.207,-4.0,w-.08,.022,.024,.008)
+    // big brass-framed dark digital screen showing this box's fixed random HH:MM
+    // (warm gold / mint glowing seven-segment digits; static, never ticks).
+    // The plate fills most of the box front so the time stays readable at 1280.
+    box(g,0xe1b768,x,y+.012,-3.996,.86,.372,.034,.024)
+    box(g,0x262a36,x,y+.012,-3.975,.78,.28,.022,.012)
+    box(g,0x1a1e27,x,y+.012,-3.962,.72,.225,.014,.008)
+    segTime(g,time,x,y+.012,-3.949,.22,idx%2?0xffe08a:0x9df2d8,.02)
+    for(const sx of [-1,1])ball(g,0xe1b768,x+sx*.41,y+.012,-3.985,.016,.016,.012,7)
   }
-  function timeCapsule(x,y,num){
-    const shell=[0x2f6f6d,0x9a6b3f,0x475b7c,0x7c5a3c][num%4]
+  function timeCapsule(x,y,idx){
+    const shell=[0x2f6f6d,0x9a6b3f,0x475b7c,0x7c5a3c][idx%4]
     cyl(g,shell,x,y-.02,-4.14,.13,.13,.38,18)
     cyl(g,0xe1b768,x,y+.185,-4.14,.15,.135,.07,18)
     cyl(g,0xb98b42,x,y-.19,-4.14,.145,.15,.055,18)
@@ -561,33 +630,32 @@ export function buildStarBankInterior(scene,opts={}){
     box(g,0xfff1c8,x,y+.035,-4.006,.135,.18,.028,.035)
     box(g,0x6b4a2d,x,y+.125,-4.004,.16,.025,.03,.008)
     box(g,0x6b4a2d,x,y-.05,-4.004,.16,.025,.03,.008)
+    // time capsules are UNNUMBERED now: just a small star + hourglass-dot emblem
     starMesh(g,0xffd86a,x,y-.105,-4.0,.05,.012,0)
-    // small dark number plate with brass digits just below the star
-    box(g,0x2a221c,x,y-.155,-4.0,.28,.12,.02,.012)
-    segNumber(g,String(num).padStart(2,'0'),x,y-.155,-3.986,.10,0xffe9b0,.014)
+    for(const sx of [-1,1])ball(g,0xffd86a,x+sx*.065,y-.165,-4.0,.018,.018,.014,8)
+    ball(g,0xffd86a,x,y-.195,-4.0,.016,.016,.014,8)
     // brass shoulder ring
     ring(g,0xe1b768,x,y+.15,-4.14,.142,.018,18)
   }
-  let num=1
+  let boxIdx=0,capIdx=0
   for(const cab of CAB.cabinets){
     const cx=(cab.x1+cab.x2)/2,w=cab.x2-cab.x1,top=cab.top
-    box(g,0x5d4435,cx,(top+.2)/2,-4.42,w-.2,top-.1,.07,.02)
-    box(g,0x573f30,cx,.22,-4.17,w,.38,.44,.03)
-    box(g,0xc79b5c,cx,.405,-3.945,w-.06,.035,.035,.008)
-    for(const sx of [cab.x1+.11,cab.x2-.11])box(g,0x8d684e,sx,top/2+.12,-4.24,.2,top-.1,.45,.035)
-    box(g,0x8d684e,cx,top+.02,-4.24,w+.06,.16,.5,.04)
-    box(g,0xc7a256,cx,top-.075,-3.985,w-.12,.032,.05,.01)
-    for(const y of CAB.shelfY)box(g,0xa8856b,cx,y,-4.24,w-.28,.075,.42,.02)
-    box(g,0xa8856b,cx,top-.115,-4.24,w-.28,.075,.42,.02)
+    box(g,0xb48f73,cx,(top+.2)/2,-4.42,w-.2,top-.1,.07,.02)
+    box(g,0xae896c,cx,.22,-4.17,w,.38,.44,.03)
+    box(g,0xe0bc78,cx,.405,-3.945,w-.06,.035,.035,.008)
+    for(const sx of [cab.x1+.11,cab.x2-.11])box(g,0xd2ae8d,sx,top/2+.12,-4.24,.2,top-.1,.45,.035)
+    box(g,0xd2ae8d,cx,top+.02,-4.24,w+.06,.16,.5,.04)
+    box(g,0xd9b870,cx,top-.075,-3.985,w-.12,.032,.05,.01)
+    for(const y of CAB.shelfY)box(g,0xe9d0b4,cx,y,-4.24,w-.28,.075,.42,.02)
+    box(g,0xe9d0b4,cx,top-.115,-4.24,w-.28,.075,.42,.02)
     // centre mullion + brass corner studs
-    box(g,0x775845,cx,top/2+.1,-4.14,.09,top-.5,.06,.015)
+    box(g,0xc2a287,cx,top/2+.1,-4.14,.09,top-.5,.06,.015)
     for(const sx of [cab.x1+.03,cab.x2-.03])for(const y of [.45,top-.15])ball(g,0xe1b768,sx,y,-4.0,.03,.03,.025,8)
     for(const ty of [...CAB.tierY].reverse()){
       const xs=[-1.55,-.52,.52,1.55]
       for(const dx of xs){
-        if(ty===CAB.tierY[3])timeCapsule(cx+dx,ty,num)
-        else archiveBox(cx+dx,ty,num)
-        num++
+        if(ty===CAB.tierY[3])timeCapsule(cx+dx,ty,capIdx++)
+        else archiveBox(cx+dx,ty,archiveClockTimes[boxIdx],boxIdx++)
       }
     }
   }
@@ -598,14 +666,14 @@ export function buildStarBankInterior(scene,opts={}){
   archFrame(g,0xd8b266,P.x,P.glowOuter+.02,P.glowInner-.015,P.bottom,P.spring,-4.37,.085)
   {
     // nested tunnel arches, dark navy at the rim to pale teal in the centre
-    const fills=[[.96,0x1f2e4f,-4.44],[.80,0x253b63,-4.43],[.64,0x30547e,-4.42],[.48,0x3f7199,-4.41],[.33,0x5c99ba,-4.40],[.19,0x8ac7dc,-4.39]]
+    const fills=[[.96,0x48618e,-4.44],[.80,0x5578a4,-4.43],[.64,0x6596bb,-4.42],[.48,0x7cb0cf,-4.41],[.33,0x95cde1,-4.40],[.19,0xb9e9f2,-4.39]]
     for(const [hw,c,z] of fills){
       const geo=new T.ShapeGeometry(archPath(P.x,hw,P.bottom+.02,P.spring),20)
       mesh(g,geo,c,0,0,z)
     }
     // a soft "distant hourglass" of light inside the tunnel: arcs + little stars
     const cx=0,cy=1.62
-    for(const [r,t,c,arc,rz] of [[.30,.035,0x9fe4f2,PI*1.3,.3],[.48,.03,0x74bcd8,PI*1.1,1.3],[.66,.028,0x4d94b8,PI*1.25,2.4],[.84,.025,0x3a7399,PI*.9,.5]]){
+    for(const [r,t,c,arc,rz] of [[.68,.028,0x9fe4f2,PI*1.3,.3],[.78,.024,0x74bcd8,PI*1.1,1.3],[.88,.02,0x4d94b8,PI*1.2,2.4],[.94,.016,0x3a7399,PI*.8,.5]]){
       const t2=mesh(g,new T.TorusGeometry(r,t,6,26,arc),c,cx,cy,-4.375);t2.rotation.z=rz
     }
     for(const [x,y,s,c] of [[-.42,1.15,.06,0xffe39a],[.38,1.05,.05,0xbdf3ff],[.05,2.28,.07,0xffe39a],[-.52,2.05,.045,0xbdf3ff],[.56,1.92,.05,0xffe39a],[.0,1.28,.035,0xffffff],[-.22,1.78,.035,0xffe39a],[.28,2.42,.04,0xbdf3ff],[-.62,1.55,.035,0xffe39a],[.62,1.38,.03,0xbdf3ff]]){
@@ -621,13 +689,13 @@ export function buildStarBankInterior(scene,opts={}){
   const clockTimes=[[10,10],[2,35],[7,50],[4,40],[9,15],[1,25]]
   L.clocks.forEach((c,i)=>{
     const zc=-4.50
-    ring(g,0x4a3427,c.x,c.y,zc,c.r+.03,.05,30)
-    ring(g,0xd0a555,c.x,c.y,zc+.03,c.r-.01,.038,30)
-    disc(g,0xfff6df,c.x,c.y,zc+.01,c.r-.045,.05,32)
+    ring(g,0x8b6650,c.x,c.y,zc,c.r+.03,.05,30)
+    ring(g,0xf0cc80,c.x,c.y,zc+.03,c.r-.01,.038,30)
+    disc(g,0xfffbf0,c.x,c.y,zc+.01,c.r-.045,.05,32)
     disc(g,0xf1e3c2,c.x,c.y,zc+.035,c.r*.66,.014,24)
     for(let k=0;k<12;k++){
       const tg=group(g,c.x,c.y,zc+.055);tg.rotation.z=k*PI/6
-      box(tg,0x4a382c,0,c.r*.79,0,k%3===0?.05:.028,k%3===0?.16:.09,.02,.008)
+      box(tg,0x7d604b,0,c.r*.79,0,k%3===0?.05:.028,k%3===0?.16:.09,.02,.008)
     }
     const [hh,mm]=clockTimes[i%clockTimes.length]
     const hg=group(g,c.x,c.y,zc+.07);hg.rotation.z=-(hh%12)*PI/6-mm*PI/360
@@ -638,41 +706,72 @@ export function buildStarBankInterior(scene,opts={}){
     ball(g,0xfff0c0,c.x-.02,c.y+.02,zc+.105,.014,.014,.012,7)
   })
 
-  // ---- the centred light-beige wood-grain curved counter ----
+  // ---- wall digital clock frames above the portal (dark screens; live digits are separate meshes) ----
+  for(const d of L.digitalClocks){
+    if(d.kind!=='wall')continue
+    box(g,0xd9ae5d,d.x,d.y,d.z,d.w+.10,d.h+.10,.06,.024)
+    box(g,0x262a36,d.x,d.y,d.z+.036,d.w,d.h,.03,.016)
+    box(g,0x171b23,d.x,d.y,d.z+.055,d.w-.06,d.h-.06,.018,.012)
+    for(const sx of [-1,1])for(const sy of [-1,1])ball(g,0xd9ae5d,d.x+sx*(d.w/2+.03),d.y+sy*(d.h/2+.03),d.z+.035,.024,.024,.02,8)
+  }
+
+  // ---- full-length deep-brown wood-grain counter (seals customer floor from staff area) ----
   const C=L.counter
-  const arcShapeOf=(r1,r2,a0=-C.angle,a1=C.angle)=>arcShape(C.x,C.z,r1,r2,a0,a1,30)
-  arcSlab(g,0x8f6d52,arcShapeOf(C.innerRadius+.04,C.outerRadius+.06),.12,.085,.035)
-  arcSlab(g,0xefdfbe,arcShapeOf(C.innerRadius,C.outerRadius-.015),.82,.93,.05)
-  // darker inlaid front bands to read as wood grain / panel lines
-  arcSlab(g,0xe2cda2,arcShapeOf(C.outerRadius-.045,C.outerRadius-.012),.62,.88,.012)
-  arcSlab(g,0xcba76a,arcShapeOf(C.outerRadius-.075,C.outerRadius-.055),.52,.86,.008)
-  arcSlab(g,0xf0dfbc,arcShapeOf(C.innerRadius+.02,C.outerRadius-.10),.06,.955,.02)
-  // top slab: cream wood with subtle grain rings + brass edge
-  arcSlab(g,0xfbf3dc,arcShapeOf(C.innerRadius-.05,C.outerRadius+.035),.085,1.0,.03)
-  arcSlab(g,0xf1e3c6,arcShapeOf(C.innerRadius+.22,C.innerRadius+.30),.022,.998,.006)
-  arcSlab(g,0xf1e3c6,arcShapeOf(C.innerRadius+.62,C.innerRadius+.70),.022,.998,.006)
-  arcSlab(g,0xf1e3c6,arcShapeOf(C.outerRadius-.30,C.outerRadius-.22),.022,.998,.006)
-  arcSlab(g,0xedd7a8,arcShapeOf(C.outerRadius+.03,C.outerRadius+.055),.04,.985,.012)
-  // raised vertical front panels + a brass clock medallion on the counter front
-  for(const a of [-.86,-.70,-.54,-.38,-.22,-.06,.10,.26,.42,.58,.74,.86]){
-    const p=group(g,C.x+sin(a)*(C.outerRadius-.03),.55,C.z+cos(a)*(C.outerRadius-.03));p.rotation.y=a
-    box(p,0xf6ebd0,0,0,0,.075,.5,.045,.022)
+  const cz=C.z,zf=C.front,zb=C.back,Lc=C.length
+  box(g,0x4c392b,0,.07,cz,Lc,.14,C.depth+.12,.03)                          // shadowed toe kick
+  box(g,0x6b5140,0,.12,zf+.035,Lc,.16,.06,.02)                            // dark base plinth lip
+  box(g,0x8a6248,0,.53,cz,Lc,.72,C.depth-.02,.035)                        // deep walnut body
+  // long horizontal grain bands across the front
+  for(const [y,h,c] of [[.22,.03,0x9c7458],[.30,.018,0x64483a],[.70,.02,0xa57c5c],[.80,.028,0x64483a]])box(g,c,0,y,zf+.008,Lc-.16,h,.018,.006)
+  // nine slim pilasters + eight recessed walnut panels (procedural grain / knots)
+  for(const x of [-6.02,-4.50,-3.0,-1.5,0,1.5,3.0,4.50,6.02]){
+    box(g,0x97725a,x,.52,zf+.012,.12,.62,.035,.016)
+    box(g,0x6b5140,x,.80,zf+.026,.16,.035,.03,.01)
+    box(g,0x6b5140,x,.24,zf+.026,.16,.035,.03,.01)
+    if(Math.abs(x)<5.5)starMesh(g,0xd9ae5d,x,.52,zf+.035,.052,.014,0)
   }
-  for(const a of [-.74,-.44,.44,.74]){
-    const p=group(g,C.x+sin(a)*(C.outerRadius-.01),.63,C.z+cos(a)*(C.outerRadius-.01));p.rotation.y=a
-    starMesh(p,0xf4cf7c,0,0,.03,.085,.024,0)
+  for(const x of [-5.26,-3.75,-2.25,-.75,.75,2.25,3.75,5.26]){
+    box(g,0x7d5c47,x,.52,zf+.018,1.29,.50,.03,.016)
+    box(g,0x97705a,x,.53,zf+.034,1.20,.40,.02,.012)
+    box(g,0x6f5443,x,.60,zf+.046,1.02,.012,.012,.004)
+    box(g,0x9f7a62,x,.47,zf+.046,.86,.014,.012,.004)
+    box(g,0x6f5443,x,.37,zf+.046,.62,.01,.012,.004)
   }
+  // walnut knots: concentric warm/cool rings at a few spots on the front
+  for(const [x,y,r] of [[-5.75,.68,.11],[-2.78,.38,.085],[-.42,.68,.095],[2.62,.37,.08],[5.55,.68,.105]]){
+    for(const [rr,c] of [[r,0x6f5443],[r*.72,0x9a7760],[r*.45,0x584237]])ring(g,c,x,y,zf+.052,rr,.018,18)
+    ball(g,0x584237,x,y,zf+.055,.02,.02,.02,8)
+  }
+  // brass edging: top rail, waist line, bottom rail, end caps with studs
+  box(g,0xd9ae5d,0,.885,zf+.028,Lc,.055,.05,.014)
+  box(g,0xe0bc78,0,.855,zf+.048,Lc,.018,.03,.006)
+  box(g,0xe0bc78,0,.205,zf+.045,Lc,.03,.04,.01)
+  for(const s of [-1,1]){
+    box(g,0x6b5140,s*6.40,.52,cz,.20,1.02,C.depth+.10,.03)
+    box(g,0xd9ae5d,s*6.40,.96,cz,.22,.05,C.depth+.12,.02)
+    for(const yy of [.25,.55,.85])ball(g,0xd9ae5d,s*6.40,yy,zf+.065,.045,.045,.03,8)
+  }
+  // top: dark walnut slab with brass inlay + long grain strips (surface at y=1.0)
+  box(g,0x866249,0,.905,cz,Lc+.04,C.depth+.14,.06,.03)
+  box(g,0xa57c5c,0,.955,cz,Lc,C.depth+.06,.09,.035)
+  for(const [z,w,c] of [[-.28,.05,0x8d6a50],[0,.03,0xb58c6b],[.24,.045,0x8d6a50],[.44,.025,0xb58c6b]])box(g,c,0,1.0005,z,Lc-.16,.008,w,.004)
+  for(const x of [-5.3,-3.9,-2.5,-1.1,.3,1.7,3.1,4.5,5.9])box(g,0x6b5140,x,1.0005,cz,.022,.008,C.depth-.14,.004)
+  box(g,0xd9ae5d,0,1.002,zb+.075,Lc-.18,.012,.035,.006)
+  box(g,0xd9ae5d,0,1.002,zf-.075,Lc-.18,.012,.035,.006)
+  // brass clock medallion centred on the counter front
   {
-    const p=group(g,C.x,.52,C.z+C.outerRadius-.005)
-    disc(p,0xe8c273,0,0,.04,.245,.06,28)
-    disc(p,0xfff3d6,0,0,.075,.195,.04,28)
-    ring(p,0xdbb069,0,0,.095,.15,.02,24)
-    const hg=group(p,0,0,.105);hg.rotation.z=-PI*.22
-    box(hg,0x4a382c,0,.06,0,.032,.14,.02,.008)
-    const mg=group(p,0,0,.11);mg.rotation.z=PI*.32
-    box(mg,0x4a382c,0,.095,0,.022,.2,.016,.008)
-    ball(p,0xd6a548,0,0,.125,.035,.035,.02,10)
-    for(const s of [-1,1])ball(p,0xf0c979,s*.285,.02,.02,.035,.035,.025,8)
+    const p=group(g,0,.53,zf+.06)
+    disc(p,0xd9ae5d,0,0,0,.235,.06,28)
+    disc(p,0x53402f,0,0,.035,.20,.045,28)
+    disc(p,0xfff3d6,0,0,.065,.155,.035,24)
+    ring(p,0xe0bc78,0,0,.085,.165,.018,24)
+    for(let k=0;k<12;k++){const tg=group(p,0,0,.09);tg.rotation.z=k*PI/6;box(tg,0x7d604b,0,.125,0,k%3===0?.028:.016,k%3===0?.065:.036,.014,.006)}
+    const hg=group(p,0,0,.10);hg.rotation.z=-PI*.22
+    box(hg,0x7d604b,0,.05,0,.028,.11,.018,.008)
+    const mg=group(p,0,0,.105);mg.rotation.z=PI*.32
+    box(mg,0x7d604b,0,.085,0,.02,.17,.014,.008)
+    ball(p,0xd6a548,0,0,.115,.028,.028,.02,10)
+    for(const s of [-1,1])ball(p,0xd9ae5d,s*.27,.02,.01,.03,.03,.02,8)
   }
 
   // ---- the eight counter items, strictly left → right ----
@@ -682,9 +781,9 @@ export function buildStarBankInterior(scene,opts={}){
   {
     const x=hgItem.x,z=hgItem.z
     // wooden/brass stand: round plinth + cap, four slim posts
-    cyl(g,0x8f6d52,x,top+.035,z,.27,.29,.07,20)
+    cyl(g,0xb59270,x,top+.035,z,.27,.29,.07,20)
     cyl(g,0xe1b768,x,top+.08,z,.24,.25,.028,20)
-    cyl(g,0x8f6d52,x,top+.955,z,.22,.24,.06,20)
+    cyl(g,0xb59270,x,top+.955,z,.22,.24,.06,20)
     cyl(g,0xe1b768,x,top+.985,z,.19,.22,.03,20)
     ball(g,0xe1b768,x,top+1.025,z,.05,.045,.05,10)
     for(const [dx,dz] of [[-.235,-.035],[.235,-.035],[-.16,.19],[.16,.19]]){
@@ -706,7 +805,7 @@ export function buildStarBankInterior(scene,opts={}){
     disc(p,0xd6a84c,0,0,0,.255,.085,28)
     ring(p,0xf0cf7e,0,0,.05,.235,.028,28)
     disc(p,0xfff5d8,0,0,.05,.195,.03,28)
-    for(let k=0;k<12;k++){const tg=group(p,0,0,.07);tg.rotation.z=k*PI/6;box(tg,0x4a382c,0,.155,0,k%3===0?.035:.02,k%3===0?.08:.045,.012,.006)}
+    for(let k=0;k<12;k++){const tg=group(p,0,0,.07);tg.rotation.z=k*PI/6;box(tg,0x7d604b,0,.155,0,k%3===0?.035:.02,k%3===0?.08:.045,.012,.006)}
     const hg=group(p,0,0,.085);hg.rotation.z=-PI*.55
     box(hg,0x3d2e24,0,.05,0,.035,.12,.02,.008)
     const mg=group(p,0,0,.095);mg.rotation.z=PI*.35
@@ -740,7 +839,7 @@ export function buildStarBankInterior(scene,opts={}){
   // ④ daily-task stand (interactive): tiny easel with checkbox / dash / dot placeholders
   {
     const x=L.counterItems[3].x,z=L.counterItems[3].z
-    box(g,0x8f6d52,x,top+.045,z,.66,.065,.34,.025)
+    box(g,0xb59270,x,top+.045,z,.66,.065,.34,.025)
     box(g,0xe1b768,x,top+.085,z,.61,.028,.3,.012)
     const p=group(g,x,top+.32,z-.01);p.rotation.x=-.13
     // wooden frame + cream paper
@@ -767,7 +866,7 @@ export function buildStarBankInterior(scene,opts={}){
     const x=L.counterItems[4].x,z=L.counterItems[4].z
     const p=group(g,x,top,z)
     p.rotation.y=-.1
-    box(p,0x8f6d52,0,.03,0,.8,.06,.34,.02)
+    box(p,0xb59270,0,.03,0,.8,.06,.34,.02)
     // five books, varying height / thickness / colour, spines toward the door
     const books=[
       {w:.115,h:.43,d:.26,c:0x256e6a,dx:-.26},
@@ -830,7 +929,7 @@ export function buildStarBankInterior(scene,opts={}){
   {
     const x=L.counterItems[7].x,z=L.counterItems[7].z
     cyl(g,0xe1b768,x,top+.035,z,.225,.24,.07,22)
-    cyl(g,0x8f6d52,x,top+.085,z,.205,.215,.035,22)
+    cyl(g,0xb59270,x,top+.085,z,.205,.215,.035,22)
     cyl(g,0xb98b42,x,top+.7,z,.13,.14,.07,18)
     ball(g,0xf0cf7e,x,top+.75,z,.06,.05,.06,10)
     // a satin ribbon around the neck
@@ -844,11 +943,59 @@ export function buildStarBankInterior(scene,opts={}){
     starMesh(g,0xffd76a,x+.2,top+.33,z+.03,.055,.016,0)
   }
 
+  // ---- counter ends: two brass pocket watches, two mini hourglasses + a desk digital clock ----
+  function pocketWatch(x,z){
+    const p=group(g,x,top,z)
+    cyl(p,0x6b5140,0,.02,0,.16,.18,.04,18)
+    cyl(p,0xd9ae5d,0,.047,0,.155,.165,.022,18)
+    disc(p,0xd9ae5d,0,.175,.0,.155,.055,24)
+    ring(p,0xf1cf7e,0,.175,.035,.14,.02,24)
+    disc(p,0xfff5dc,0,.175,.036,.118,.022,24)
+    for(let k=0;k<12;k++){const tg=group(p,0,.175,.052);tg.rotation.z=k*PI/6;box(tg,0x7d604b,0,.095,0,k%3===0?.022:.012,k%3===0?.05:.028,.012,.005)}
+    const hg=group(p,0,.175,.058);hg.rotation.z=-PI*.35
+    box(hg,0x3d2e24,0,.03,0,.022,.075,.014,.007)
+    const mg=group(p,0,.175,.064);mg.rotation.z=PI*.28
+    box(mg,0x3d2e24,0,.05,0,.016,.115,.012,.006)
+    ball(p,0xd9ae5d,0,.175,.072,.025,.025,.018,9)
+    ball(p,0xd9ae5d,0,.357,.01,.05,.045,.045,10)
+    ring(p,0xd9ae5d,0,.415,.0,.045,.014,16)
+    for(const [dx,dy,dz] of [[-.19,.06,.08],[-.24,.045,.1],[-.2,.035,.125]])ball(p,0xd9ae5d,dx,dy,dz,.03,.03,.025,8)
+    starMesh(p,0xffd76a,0,.175,.065,.04,.012,0)
+  }
+  pocketWatch(-6.02,.14);pocketWatch(6.02,.14)
+  function miniHourglass(x,z){
+    const p=group(g,x,top,z)
+    cyl(p,0x6b5140,0,.015,0,.125,.14,.03,16)
+    cyl(p,0xd9ae5d,0,.033,0,.105,.115,.015,16)
+    cyl(p,0x6b5140,0,.36,0,.10,.11,.028,16)
+    ball(p,0xd9ae5d,0,.39,0,.035,.03,.035,9)
+    for(const s of [-1,1])box(p,0xe0bc78,s*.10,.2,0,.025,.33,.025,.01)
+    ball(p,0xcdeee8,0,.26,0,.075,.095,.075,12)
+    ball(p,0xcdeee8,0,.115,0,.075,.095,.075,12)
+    cyl(p,0xf0c462,0,.275,0,.045,.006,.04,12)
+    cyl(p,0xf0c462,0,.10,0,.006,.052,.038,12)
+    ball(p,0xf0c462,0,.078,0,.046,.025,.046,10)
+    ring(p,0xd9ae5d,0,.185,0,.037,.014,14)
+    ball(p,0xffffff,-.025,.275,.045,.014,.024,.01,7)
+  }
+  miniHourglass(-5.66,.16);miniHourglass(5.66,.16)
+  {
+    const d=L.digitalClocks[2],x=d.x,z=d.z
+    box(g,0x6b5140,x,top+.03,z,.82,.06,.42,.025)
+    box(g,0xd9ae5d,x,top+.068,z,.76,.022,.36,.01)
+    box(g,0x97725a,x,top+.16,z-.005,.74,.17,.26,.03)
+    box(g,0x866249,x,top+.26,z-.005,.80,.055,.32,.022)
+    box(g,0xe1b768,x,top+.19,z+.118,.76,.31,.03,.02)
+    box(g,0x262a36,x,top+.19,z+.137,.685,.245,.022,.012)
+    box(g,0x171b23,x,top+.19,z+.152,.63,.20,.014,.008)
+    for(const s of [-1,1])ball(g,0xd9ae5d,x+s*.37,top+.19,z+.12,.022,.022,.016,8)
+  }
+
   // ---- two small floor hourglasses in the front corners ----
   for(const [x,z] of L.cornerHourglasses){
-    cyl(g,0x8d684e,x,.06,z,.29,.32,.12,20)
+    cyl(g,0xd2ae8d,x,.06,z,.29,.32,.12,20)
     cyl(g,0xe1b768,x,.135,z,.255,.26,.035,20)
-    cyl(g,0x8d684e,x,1.0,z,.24,.26,.1,20)
+    cyl(g,0xd2ae8d,x,1.0,z,.24,.26,.1,20)
     ball(g,0xe1b768,x,1.08,z,.075,.055,.075,10)
     for(let i=0;i<3;i++){const a=i*TAU/3+.5;box(g,0xdbb069,x+sin(a)*.22,.57,z+cos(a)*.22,.05,.84,.05,.022)}
     ball(g,0xcdeee8,x,.79,z,.155,.2,.155,16)
@@ -922,7 +1069,129 @@ export function buildStarBankInterior(scene,opts={}){
     b.position.set(x,y,-4.258)
   }
 
-  let last=0,darkNow=0
+  // ---- live local-time clocks: 3 digital displays, portal clock + stars, pendulum clock ----
+  const nowFn=typeof opts.now==='function'?opts.now:()=>new Date()
+  const displays=L.digitalClocks.map(d=>{
+    const grp=group();grp.name='bank-digital-'+d.id;scene.add(grp)
+    const sz=d.size,dw=.62*sz,gap=.12*sz,cw=.24*sz
+    const seq=[]
+    for(let k=0;k<d.digits;k++){seq.push({t:'digit',i:k});if(k<d.digits-1&&k%2===1)seq.push({t:'colon'})}
+    const total=seq.reduce((a,q)=>a+(q.t==='digit'?dw:cw),0)+gap*(seq.length-1)
+    let x0=d.x-total/2
+    const digitSegs=[]
+    for(const q of seq){
+      const w=q.t==='digit'?dw:cw,mx=x0+w/2
+      if(q.t==='colon'){
+        for(const sy of [-1,1])box(grp,d.color,mx,d.y+sy*.20*sz,d.digitZ,cw*.5,cw*.5,.022,.004)
+      }else{
+        const arr=[]
+        for(const seg of SEG7)arr.push(box(grp,d.color,mx+seg[0]*sz,d.y+seg[1]*sz,d.digitZ,seg[2]*sz,seg[3]*sz,.022,.004))
+        digitSegs[q.i]=arr
+      }
+      x0+=w+gap
+    }
+    return {d,grp,digitSegs}
+  })
+  let lastText=''
+  function setDisplays(txt){
+    const key=txt.hms
+    if(key===lastText)return
+    lastText=key
+    for(const {d,digitSegs} of displays){
+      const t=(d.seconds?key:key.slice(0,5)).replace(/:/g,'')
+      for(let i=0;i<digitSegs.length;i++){
+        const on=DIGIT_ON[t[i]]||[]
+        for(let j=0;j<7;j++)digitSegs[i][j].visible=!!on[j]
+      }
+    }
+  }
+
+  // portal centre: big analog local-time clock. The dial, rim and hands all sit
+  // in one group that bobs vertically with the 14 stars behind it.
+  const PC=L.portal.clock, PB=L.portal.bob
+  const pclock=group();pclock.name='bank-portal-clock';pclock.position.set(PC.x,PC.y,-4.33);scene.add(pclock)
+  disc(pclock,0x151b2a,0,0,0,PC.r,.05,44).name='portal-clock-dial'
+  ring(pclock,0xe1b768,0,0,.02,PC.r+.015,.04,44)
+  ring(pclock,0xe0bc78,0,0,.035,PC.r-.045,.014,40)
+  ring(pclock,0x8c6a35,0,0,.04,PC.r-.10,.008,40)
+  for(let k=0;k<12;k++){
+    const tg=group(pclock,0,0,.045);tg.rotation.z=k*PI/6
+    box(tg,k%3===0?0xffe9b0:0xe1c88a,0,PC.r-.135,0,k%3===0?.06:.03,k%3===0?.12:.065,.022,.008)
+    const tm=group(pclock,0,0,.045);tm.rotation.z=(k+.5)*PI/6
+    box(tm,0xc9b07a,0,PC.r-.07,0,.018,.035,.016,.006)
+  }
+  for(const a of [PI/4,3*PI/4,5*PI/4,7*PI/4])ball(pclock,0xd9ae5d,Math.sin(a)*(PC.r-.07),Math.cos(a)*(PC.r-.07),.055,.022,.022,.018,8)
+  const pclkHour=group(pclock,0,0,.07);pclkHour.name='portal-clock-hour'
+  box(pclkHour,0xfff1c9,0,.12,0,.07,.24,.026,.012)
+  const pclkMinute=group(pclock,0,0,.082);pclkMinute.name='portal-clock-minute'
+  box(pclkMinute,0xfff1c9,0,.18,0,.045,.36,.022,.01)
+  const pclkSecond=group(pclock,0,0,.095);pclkSecond.name='portal-clock-second'
+  box(pclkSecond,0x9df2d8,0,.21,0,.026,.42,.02,.008)
+  ball(pclkSecond,0x9df2d8,0,-.06,0,.035,.035,.018,8)
+  ball(pclock,0xe1b768,0,0,.11,.045,.045,.028,10)
+
+  // 14 floating stars inside the arch, sharing the clock's bob rhythm
+  const portalStarMats=[new T.MeshBasicMaterial({color:0xffe08a,transparent:true,opacity:.85,depthWrite:false,blending:T.AdditiveBlending}),new T.MeshBasicMaterial({color:0x9fe8ff,transparent:true,opacity:.85,depthWrite:false,blending:T.AdditiveBlending})]
+  const portalStars=[]
+  {
+    const sg=new T.ExtrudeGeometry(starShape(1,.45),{depth:.022,bevelEnabled:false});sg.translate(0,0,-.011)
+    const pos=[[-.86,1.50,.07],[-.82,2.05,.055],[-.68,2.55,.065],[-.42,2.92,.05],[0,3.10,.075],[.42,2.92,.055],[.68,2.55,.06],[.82,2.05,.07],[.86,1.50,.055],[.76,1.02,.065],[.42,.84,.055],[0,.76,.07],[-.42,.84,.05],[-.76,1.02,.06]]
+    for(let i=0;i<pos.length;i++){
+      const [x,y,sz]=pos[i],m=new T.Mesh(sg,portalStarMats[i%2])
+      m.name='portal-star';m.position.set(x,y,-4.386);m.scale.setScalar(sz);m.userData={bx:x,by:y,bs:sz};m.renderOrder=2;scene.add(m);portalStars.push(m)
+    }
+  }
+
+  // grandfather clock to the owl's right, behind the counter: deep wood case,
+  // cream dial with three live hands and a slowly swinging brass pendulum.
+  const Pend=L.pendulumClock
+  const pend=group();pend.name='bank-pendulum-clock';scene.add(pend)
+  {
+    const px=Pend.x,pz=Pend.z,py=Pend.dialY
+    box(pend,0x2e1d14,px,.10,pz,.70,.20,.48,.04)
+    box(pend,0xd9ae5d,px,.207,pz,.64,.024,.44,.012)
+    box(pend,0x7d5c47,px,.66,pz,.52,.90,.34,.035)
+    box(pend,0x4a3022,px,.66,pz+.165,.40,.74,.045,.02)
+    box(pend,0x1b110c,px,.66,pz+.192,.34,.62,.03,.02)
+    for(const sx of [-1,1])box(pend,0xd9ae5d,px+sx*.19,.66,pz+.205,.038,.66,.04,.012)
+    for(const yy of [.35,.97])box(pend,0xd9ae5d,px,yy,pz+.205,.42,.038,.04,.012)
+    box(pend,0x4a3022,px,1.15,pz,.66,.10,.42,.03)
+    box(pend,0x5a3c2a,px,1.45,pz,.66,.50,.40,.04)
+    for(const sx of [-1,1]){
+      cyl(pend,0xd9ae5d,px+sx*.30,1.44,pz+.17,.033,.033,.46,10)
+      ball(pend,0xd9ae5d,px+sx*.30,1.66,pz+.17,.05,.04,.05,10)
+      ball(pend,0xd9ae5d,px+sx*.30,1.22,pz+.17,.05,.04,.05,10)
+    }
+    box(pend,0x7d5c47,px,1.72,pz,.74,.09,.46,.035)
+    disc(pend,0x4a3022,px,1.68,pz,.22,.28,20)
+    ball(pend,0xd9ae5d,px,1.895,pz,.04,.04,.04,10)
+    starMesh(pend,0xffd86a,px,1.885,pz+.04,.05,.014,0)
+    disc(pend,0xd9ae5d,px,py,pz+.20,Pend.dialR+.03,.05,30)
+    ring(pend,0xf1cf7e,px,py,pz+.225,Pend.dialR-.005,.022,30)
+    disc(pend,0xfff4d8,px,py,pz+.215,Pend.dialR-.02,.04,30)
+    disc(pend,0xf1e3c2,px,py,pz+.24,Pend.dialR*.62,.012,24)
+    for(let k=0;k<12;k++){
+      const tg=group(pend,px,py,pz+.255);tg.rotation.z=k*PI/6
+      box(tg,0x7d604b,0,Pend.dialR*.80,0,k%3===0?.045:.028,k%3===0?.11:.06,.02,.008)
+    }
+    const ph=group(pend,px,py,pz+.27);ph.name='pendulum-hour'
+    box(ph,0x3d2e24,0,Pend.dialR*.26,0,.055,.15,.022,.01)
+    const pm=group(pend,px,py,pz+.28);pm.name='pendulum-minute'
+    box(pm,0x3d2e24,0,Pend.dialR*.36,0,.04,.21,.02,.008)
+    const ps=group(pend,px,py,pz+.29);ps.name='pendulum-second'
+    box(ps,0xb0563f,0,Pend.dialR*.43,0,.022,.26,.018,.006)
+    ball(pend,0xd9ae5d,px,py,pz+.30,.035,.035,.024,10)
+    // pendulum: pivot at the top of the recess; brass rod + bob
+    const pb=group(pend,px,1.08,pz+.225);pb.name='pendulum-bob'
+    box(pb,0xd9ae5d,0,-Pend.bobLen/2,0,.026,Pend.bobLen,.026,.01)
+    disc(pb,0xe1b768,0,-Pend.bobLen,0,Pend.bobR,.06,24)
+    disc(pb,0xffe7a8,0,-Pend.bobLen,.036,Pend.bobR*.58,.03,18)
+    ball(pb,0xf1cf7e,0,-Pend.bobLen-.07,0,.03,.03,.03,8)
+    pend.userData.hands={hour:ph,minute:pm,second:ps,bob:pb}
+  }
+  const pendHands=pend.userData.hands
+
+  let last=0,darkNow=0,clockText={hm:'',hms:''}
   function update(t,happy=false,open=false,night=false){
     const dt=Math.min(.08,Math.max(0,t-last))||.016
     last=t
@@ -930,6 +1199,27 @@ export function buildStarBankInterior(scene,opts={}){
     darkNow+=(target-darkNow)*Math.min(1,dt*3.6)
     if(Math.abs(target-darkNow)<.002)darkNow=target
     owl.update(t,night,dt)
+
+    // Device-local time drives the pendulum clock, the portal clock and the
+    // three digital clocks. It keeps ticking under reduced motion; only the
+    // pendulum swing and the portal bob / star drift are frozen.
+    const now=nowFn(), ang=clockAngles(now), txt=clockStrings(now)
+    pclkHour.rotation.z=-ang.hour;pclkMinute.rotation.z=-ang.minute;pclkSecond.rotation.z=-ang.second
+    pendHands.hour.rotation.z=-ang.hour;pendHands.minute.rotation.z=-ang.minute;pendHands.second.rotation.z=-ang.second
+    setDisplays(txt)
+    clockText={hm:txt.hm,hms:txt.hms}
+    const phase=2*PI*t/PB.period
+    const bob=reduced?0:PB.amp*Math.sin(phase)
+    pclock.position.y=PC.y+bob
+    const starA=reduced?.85:.58+.32*Math.sin(phase)
+    portalStarMats[0].opacity=starA;portalStarMats[1].opacity=starA
+    for(const st of portalStars){
+      const {bx,by,bs}=st.userData
+      st.position.x=bx;st.position.y=by+bob
+      st.scale.setScalar(reduced?bs:bs*(1+.16*Math.sin(phase)))
+    }
+    pendHands.bob.rotation.z=reduced?0:Pend.amp*Math.sin(2*PI*t/Pend.period)
+
     const tt=reduced?0:t
     // portal rim + haze breathe slowly; beads drift up the left jamb, over the
     // arch and down the right jamb in a quiet 19 s loop (no hard flashing).
@@ -962,5 +1252,7 @@ export function buildStarBankInterior(scene,opts={}){
   update.dark=()=>darkNow
   update.wakeOwl=()=>owl.wake()
   update.reduced=reduced
+  update.clockText=()=>({...clockText})
+  update.clockNow=()=>nowFn()
   return update
 }

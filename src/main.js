@@ -74,7 +74,7 @@ try{
 }catch{onboardingRequired=!(hadSaved&&loaded)}
 let locked=false,editor=null
 const playLimit=createPlayLimit({onChange:syncLimit})
-const gm=installGm({get:()=>s,commit,family:{state:()=>playLimit.snapshot(),reset:()=>playLimit.reset()}})
+const gm=installGm({get:()=>s,commit,family:{state:()=>playLimit.snapshot(),reset:()=>playLimit.reset()},clearPlaytime:()=>playLimit.clearTodayUsage()})
 let onboardingCloseResolve=null
 const starSettings=createStarBankSettings({
   getState:()=>s,

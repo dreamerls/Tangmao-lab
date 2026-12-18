@@ -346,7 +346,27 @@ test('GM passcode is whosyourdaddy; old qwer is no longer accepted and the gate 
   assert.ok(gm.includes('data-gm="passcode" type="password" autocomplete="off" maxlength="64" required'))
   assert.ok(gm.includes('if (passInput.value !== GM_PASSCODE) {'))
   assert.ok(gm.includes("gateError.textContent = '口令不正确，请重试'"))
-  // 其余 GM 功能保持原样（仍是同一个 installGm 入口）。
-  assert.ok(gm.includes('export function installGm({get, commit, family})'))
+  // 其余 GM 功能保持原样（仍是同一个 installGm 入口；第四轮追加 clearPlaytime 回调）。
+  assert.ok(gm.includes('export function installGm({get, commit, family, clearPlaytime})'))
   assert.ok(gm.includes('return {requestAccess}'))
+})
+
+test('GM exposes a storage-guarded button that clears only today\'s played time via playLimit', () => {
+  const gm = source('gm.js')
+  const main = source('main.js')
+  const playLimit = source('playLimit.js')
+  assert.ok(gm.includes('data-gm="clear-playtime"'), 'the GM panel has its own clear-playtime button')
+  assert.ok(gm.includes('清除今日已游玩时间'), 'the button has a clear Chinese label')
+  assert.ok(gm.includes("find('clear-playtime').addEventListener('click', clearTodayPlaytime)"))
+  assert.ok(gm.includes("find('clear-playtime').disabled = !fam.storageOk || typeof clearPlaytime !== 'function'"),
+    'unavailable or corrupt family storage disables the action')
+  assert.ok(gm.includes('function clearTodayPlaytime()'))
+  assert.ok(gm.includes('已清除今日已游玩时间'), 'GM reports the cleared duration')
+  assert.ok(gm.includes('保留家长上限、今日星光加时、已兑换记录、截止与暂停规则'))
+  assert.ok(main.includes('clearPlaytime:()=>playLimit.clearTodayUsage()'), 'main wires the callback to the timer store')
+  assert.ok(playLimit.includes('function clearTodayUsage()'))
+  assert.ok(playLimit.includes('clearTodayUsage,'), 'the helper is exported on the returned control')
+  // The actual clears/locks behavior is covered in test/playLimit.test.js.
+  assert.ok(playLimit.includes("JSON.stringify({day,ranges:[],bonusMs,redeemedToday})"),
+    'clearing writes an empty interval list while keeping bonus/redemption fields')
 })

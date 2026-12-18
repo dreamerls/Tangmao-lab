@@ -5,6 +5,7 @@
 > 需求状态：已确认（2026-12-18，用户回复“确认”）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 6 节
 > 2026-12-18 第三轮“时间档案室”修订：见 `REQ-20261218-star-bank-archive-room.md`；本文件 §6 的室内布局/窗/成就墙/储蓄罐/灯光/猫头鹰位置等为第二轮历史记录，实际以第三轮 REQ 与当前源码为准（规则/外部地形/外部建筑仍有效）。
+> 2026-12-18 第四轮“钟表大厅”修订：见 `REQ-20261218-star-bank-clock-hall.md`；室内布局/猫头鹰（无领结、`.80`）/通长柜台/本地时间钟/随机盒钟/清时长与测试数 **512** 以第四轮 REQ 与当前源码为准；本文件 §6 仅为第二轮历史。
 > 风险等级：L2（室内视觉与灯光布局修订；不改规则、存档、计时、外部地形）
 > 关联：`REQ-20261217-star-bank.md`、`REQ-20261218-star-bank-visual-revision.md`、`docs/03` §10
 
@@ -93,12 +94,12 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | 第二轮验收时为 **496 项全部通过、35 个测试文件**；第三轮“时间档案室”修订后为 **506 项全部通过、36 个测试文件**（新增 `test/starBankPolish.test.js` 等，见 `REQ-20261218-star-bank-archive-room.md` §6；以实际 `npm test` 为准）。第二轮时 `starBankInteriorRevision.test.js` **7/7**、`starBankScene.test.js` **9/9**；第三轮后分别 9/9、10/10。 |
+| 自动化测试 | 第二轮验收时 **496 项 / 35 文件** → 第三轮后 **506 项 / 36 文件** → **第四轮“钟表大厅”后 512 项 / 36 文件**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；以实际 `npm test` 为准，见 `REQ-20261218-star-bank-clock-hall.md` §6）。 |
 | 构建 | `npm run build`（normal）与 `npm run build:site`（`--mode server`）成功：`/tmp/star-v3-interior/build.log`（102 modules，1.22s，1,647.77 kB）与 `build-site.log`（1.25s，1,425.76 kB + manifest/4 图标）；仓库最新 `dist/index.html`（1,647,770 B，18:35:26）与 `play/index.html`（1,425,758 B，18:35:28）已更新，产物含 `achievementWall`/`BirdBeakGeometry`/`owl-beak`/`star-bank-sky` 与 `0xffe6bd` 十进制值 16770749。 |
 | 截图 | `/tmp/star-v3-interior/`：`bank-1280x800-day.png`、`bank-1280x800-night.png`、`bank-390x844-day.png`、`bank-390x844-night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`、`window-closeup-1280.png`、`achievement-wall-closeup-1280.png`、`savings-shelf-closeup-1280.png`、`beak-closeup-1280.png`、`owl-day-doze-1280.png`、`owl-day-wake-1280.png`、`owl-night-awake-1280.png`、`owl-night-blink-1280.png`、`exterior-day.png`、`exterior-night.png`、`exterior-owl-window-day.png`、`exterior-owl-window-night.png` 等；`interaction/` 28 张（`bank-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。 |
 | 亮度对比 | 同 1280×800 截图的相对均值：**宠物商店 176.8；银行白天 182.8、夜间 179.2**；墙面 上一轮 172.8 → 本轮白天 185.9 / 夜间 163.4；地板 上一轮 183.5 → 本轮白天 191.3 / 夜间 190.4。结论：银行整体与商店同级（白天略亮、夜间略高于商店），不再偏暗；夜间只换窗外夜空/月亮星与猫头鹰状态。 |
 | 真实构建交互 | 在 5177 服务上对真实构建跑 `verify.mjs`：地图→到店→进门→三处热点（猫头鹰→任务页、成就墙→成就页、任务看板→任务弹窗）→开始任务（锁定页）→取消（二次确认）→出门回岛；`errors=0`，`hotspot rects` 正常；日志 `/tmp/star-v3-interior/http-5177.log`、`vite-5176.log`。 |
-| Lead 最终复核 | 第二轮时在源码/文档定稿后由 Lead 重跑 `npm test`（**496 / 496**）与 `npm run build`、`npm run build:site`（均成功），并复验 `/tmp/star-v3-lead/`。第三轮后最新为 **506 / 506**、重新构建成功，Lead 复核 `/tmp/star-v4-lead/`（19:22–19:23 最终构建 5175：加号→兑换、入店三入口、静默检查与 4 张截图）；第三轮 e2e/截图/亮度见 `REQ-20261218-star-bank-archive-room.md` §6。 |
+| Lead 最终复核 | 第二轮时重跑 `npm test`（496/496）与 build 并复验 `/tmp/star-v3-lead/`；第三轮后 506/506、`/tmp/star-v4-lead/`；**第四轮后 512/512、重新构建成功，Lead e2e `/tmp/star-v5-lead/`（GM 清时长 4 张）与 `/tmp/star-v5-interior/` 见 `REQ-20261218-star-bank-clock-hall.md` §6**。 |
 | HarmonyOS 真机 | **未做 / 待验收**（本轮无 HAP 构建、安装或真机记录）；`star-bank` 分支仍未合并。 |
 
 ### 6.3 与确认单/上一轮的差异与注意

@@ -27,9 +27,7 @@ const plans={
     [2.02,3.27,3.05,4.46],[2.08,6.21,3.88,4.36] // foot of the spiral stairs
   ],
   bank:[
-    [-5.65,5.85,2.0,3.95],                      // lane in front of the centred curved counter
-    [-5.65,-2.85,-1.85,3.95],                   // left wing, around the counter's left end
-    [2.85,5.85,-1.85,3.95]                      // right wing, around the counter's right end
+    [-5.75,5.75,.86,3.95]                       // customer floor only: the full-length counter seals the staff side
   ]
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

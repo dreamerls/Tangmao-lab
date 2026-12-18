@@ -14,7 +14,7 @@ function integer(raw, min, max) {
   return Number.isInteger(value) && value >= min && value <= max ? value : null
 }
 
-export function installGm({get, commit, family}) {
+export function installGm({get, commit, family, clearPlaytime}) {
   if (typeof document === 'undefined') return null
   const state = get
 
@@ -73,6 +73,12 @@ export function installGm({get, commit, family}) {
         '<button type="button" data-gm="daily-games">登录/小游戏/免费提示</button>' +
         '<button type="button" data-gm="daily-all" class="gm-primary">全部每日重置</button>' +
       '</div></section>' +
+    '<section class="gm-section"><h3>游玩时间</h3>' +
+      '<div class="gm-now">今日：<b data-gm="playtime"></b></div>' +
+      '<div class="gm-row">' +
+        '<button type="button" data-gm="clear-playtime" class="gm-warn">清除今日已游玩时间</button>' +
+      '</div>' +
+      '<p class="gm-note">只清空今日已玩时长；保留家长上限、今日星光加时、已兑换记录、截止与暂停规则。</p></section>' +
     '<section class="gm-section"><h3>家长设置</h3>' +
       '<div class="gm-now">当前：<b data-gm="family"></b></div>' +
       '<div class="gm-row">' +
@@ -132,6 +138,10 @@ export function installGm({get, commit, family}) {
       ' · 苹果/木头 ' + s.harvestToday.apple + '/' + s.harvestToday.wood
     const fam = family?.state?.()
     if (fam) {
+      find('playtime').textContent = (fam.storageOk ? '' : '暂时无法读取 · ') +
+        '已玩 ' + Math.floor(fam.usedMs / 60000) + ' 分钟 · 可用 ' +
+        Math.ceil((fam.budgetRemainingMs ?? fam.remainingMs) / 60000) + ' 分钟'
+      find('clear-playtime').disabled = !fam.storageOk || typeof clearPlaytime !== 'function'
       find('family').textContent = fam.storageOk
         ? (fam.hasPin ? '密码已设置' : '未设置密码') + ' · 每日上限 ' + fam.limit + ' 分钟' +
           (fam.cutoff === null || fam.cutoff === undefined
@@ -283,6 +293,30 @@ export function installGm({get, commit, family}) {
     report('家长密码已重置；每日上限恢复为 120 分钟。下次进入家长后台会要求重新设置密码。')
   }
 
+  function clearTodayPlaytime() {
+    if (typeof clearPlaytime !== 'function') {
+      report('当前环境不支持清除游玩时间')
+      return false
+    }
+    const result = clearPlaytime()
+    if (!result?.ok) {
+      report(result?.error || '清除今日已游玩时间失败，请稍后再试')
+      refresh()
+      return false
+    }
+    const state = result.state || family?.state?.()
+    const cleared = result.clearedMs ?? 0
+    const seconds = Math.max(0, Math.floor(cleared / 1000))
+    const rest = state?.storageOk
+      ? '；剩余可用 ' +
+        Math.ceil((state.budgetRemainingMs ?? state.remainingMs) / 60000) + ' 分钟'
+      : ''
+    refresh()
+    report('已清除今日已游玩时间（原已玩 ' + Math.floor(seconds / 60) + ' 分 ' +
+      (seconds % 60) + ' 秒）' + rest)
+    return true
+  }
+
   // Called by the parent panel (after the GM passcode gate) or by a parent
   // who forgot the family PIN. It never opens the GM panel directly.
   function requestAccess() {
@@ -340,6 +374,7 @@ export function installGm({get, commit, family}) {
   find('ship').addEventListener('click', toggleShip)
   find('reef').addEventListener('click', unlockReef)
   find('family-reset').addEventListener('click', resetParentPin)
+  find('clear-playtime').addEventListener('click', clearTodayPlaytime)
   for (const part of Object.keys(DAILY_ACTIONS)) {
     find('daily-' + part).addEventListener('click', () => resetDaily(part))
   }

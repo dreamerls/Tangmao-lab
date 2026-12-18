@@ -4,6 +4,7 @@
 > 提出人：用户（验收第二轮室内修订后反馈）
 > 需求状态：已确认（2026-12-18；用户确认并调整台面两处可交互摆件位置）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 6 节
+> 2026-12-18 第四轮“钟表大厅”修订：见 `REQ-20261218-star-bank-clock-hall.md`；本文件 §6 的档案室/浅色半圆柜台/领结/owl .93/编号盒/6 挂钟/测试数 506 等为第三轮历史，实际以第四轮 REQ 与当前源码为准（语音静默/加号/GM 口令等仍有效）。
 > 风险等级：L2（单场景视觉重构 + 小型 UI/口令/语音变更；不改规则、存档、计时、东岸地形）
 > 关联：`REQ-20261217-star-bank.md`、`REQ-20261218-star-bank-visual-revision.md`、`REQ-20261218-star-bank-interior-v2.md`、`docs/03` §10
 
@@ -125,10 +126,10 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | `npm test`：**506 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`node --test test/starBankInteriorRevision.test.js` **9/9**、`starBankScene.test.js` **10/10**、`starBankView.test.js` **14/14**、`starBankPolish.test.js` **6/6**。较上轮 496/35：`starBankInteriorRevision` 7→9（+2）、`starBankScene` 9→10（+1，门垫）、`starBankView` 13→14（+1，无朗读按钮）、新增 `starBankPolish.test.js` 6 项；合计 +10 = 506、文件 35→36。 |
+| 自动化测试 | 第三轮验收时为 **506 项全部通过、36 个测试文件**（`starBankInteriorRevision` 9/9、`starBankScene` 10/10、`starBankView` 14/14、`starBankPolish` 6/6）；**第四轮“钟表大厅”后为 512 项全部通过、36 个文件**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；见 `REQ-20261218-star-bank-clock-hall.md` §6，以实际 `npm test` 为准）。 |
 | 构建 | `npm run build`（normal）与 `npm run build:site`（`--mode server`）成功：`/tmp/star-v4-interior/build.log`（Vite 7.3.8，102 modules，1.41s）与 `build-site.log`（1.37s）；仓库最新 `dist/index.html` **1,654,138 B（约 1,654.14 kB）**、`play/index.html` **1,432,126 B（约 1,432.13 kB）**（19:21:20–22 最终产物），含 `archive-portal-glow`、`play-clock-add`、`whosyourdaddy` 等新标记。 |
 | 截图/亮度 | `/tmp/star-v4-interior/`：`bank-1280x800-day.png`、`bank-1280x800-night.png`、`bank-390x844-day.png`、`bank-390x844-night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`（store 176.8 / bank day 175.2 / night 175.4）、`counter-closeup-1280.png`、`counter-left/right-closeup-1280.png`、`owl-closeup-1280.png`、`cabinet-left-closeup-1280.png`、`portal-closeup-1280.png`、`exterior-day/night.png`、`exterior-owl-window-day/night.png`、`owl-day-doze/wake`、`owl-night-awake/blink`、`interaction/` **28 张**（`final-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。`/tmp/star-v4-polish/` **44 张**：`01-island-plus`、`02-exchange-from-plus`、`03-island-after-redeem`、`04-exchange-already-redeemed`、`05-tasks-no-voice`、`06-task-lock-no-plus`、`07-cancel-confirm-silent`、`08-task-done-no-voice`、`09-bank-tasks-no-voice`、`10-bank-ach-no-voice`、`11-bank-ach-after-confirm`、`12-bank-room-plus`、`13-bank-exchange-from-plus`、`14-rest-no-plus`、`15-gm-old-qwer-rejected`、`16-gm-new-passcode-filled/ok`、`17-gm-stars-adjusted`、`18-clock-warning-plus`、`19-clock-final-plus`、`20-rest-after-final-no-plus`、`21-exchange-insufficient` 的 1280/390 版本。 |
-| 真实构建交互 | 5177 真实构建跑 `verify.mjs`：三热点（猫头鹰→任务页、任务摆台→任务弹窗、成就书→成就页）→任务锁定→取消确认→出门；`errors=0`（`/tmp/star-v4-interior/http-5177.log`、`vite-5176.log`，`interaction/` 28 张）。`/tmp/star-v4-polish/e2e.py` 在 1280/390 跑加号→兑换（`bonusMs=300000`、`redeemedToday=true`）、已兑换、任务页/成就页/取消确认无朗读（`__speech` 为 0）、进银行/开面板/兑换静默、休息页无加号、页面 errors=0；同目录 `gm_e2e.py` 验旧口令被拒→新口令通过并可 +5 星光、`clock_states.py` 验 warning/final 加号、`insufficient.py` 验余额不足。Lead 最终复核（`/tmp/star-v4-lead/` 19:22–19:23，`star-v4-lead-check.mjs`，最终构建 5175）：加号→兑换、入店三入口与静默检查、`bank-room-1280.png` 等 4 张截图；`npm test` 506/506 与最终 build 通过。 |
+| 真实构建交互 | 第三轮时 5177 真实构建跑 `verify.mjs`：三热点→任务锁定→取消确认→出门；`errors=0`（`/tmp/star-v4-interior/http-5177.log`、`vite-5176.log`，`interaction/` 28 张）；`/tmp/star-v4-polish/` 44 张与 Lead 复核 `/tmp/star-v4-lead/` 见第三轮记录。**第四轮后为 512/512、重新构建并升级 `/tmp/star-v5-interior/`、`/tmp/star-v5-lead/`，详见 `REQ-20261218-star-bank-clock-hall.md` §6.2**。 |
 | HarmonyOS 真机 | **未做 / 待验收**（本轮无 HAP 构建、安装或真机记录）；`star-bank` 分支仍未合并。 |
 
 ### 6.3 与确认单/上一轮的差异与注意
@@ -139,5 +140,6 @@
 - **光照联动**：保持上一轮 `STORE_DAY_LIGHT` 不变、`bank=store` 常亮、`interiorHasLamp('bank')===false`；夜间参数不再驱动室内窗（已无窗），只驱动猫头鹰清醒与拱门雾 `.035*dark` 微亮；亮度与商店同级（bank day 175.2 / night 175.4 vs store 176.8）。
 - **旧口径作废**：上一轮室内窗/窗天光/右后成就墙/左后 8 储蓄罐/各 4 枚奖章/条纹墙/旧任务板/吊灯/`bankLayout.window` 等已全部被第三轮取代；`bankLayout` 以 `wall/counter/owl/counterItems/archive/portal/clocks/floor/cornerHourglasses` 为准。旧 `REQ-20261218-star-bank-interior-v2.md`、`REQ-20261218-star-bank-visual-revision.md` 与 `REQ-20261217` 的旧室内/语音/口令描述保留为历史，并已加第三轮指向。
 - **旧 496→506**：本轮新增/调整测试 +10 项、文件 +1；`test/starBankScene.test.js` 新增门前星垫 1 项，`starBankInteriorRevision.test.js` +2（7→9），`starBankView.test.js` +1（13→14），新增 `starBankPolish.test.js` 6 项；`indoorWalk.test.js` 仍 12 项但断言改为新走道。
+- **第四轮 506→512**：`starBankInteriorRevision` 9→11、`playLimit` 25→28、`starBankPolish` 6→7，合计 +6；第三轮的半圆柜台/左右翼走道/领结/`owl .93`/`01–32` 编号盒/6 挂钟等已被第四轮“钟表大厅”取代，以 `REQ-20261218-star-bank-clock-hall.md` 与当前源码为准。
 - **截图/构建时间**：`/tmp/star-v4-interior/` 的银行/亮度截图在 19:19–19:20，最终源码在 19:21 做了地板/墙面色调与热区收尾并重新构建（仓库 `dist/play` 19:21:20–22）；如做逐像素对照，以 19:21 后最终构建重拍为准。`/tmp/star-v4-lead/` 是 19:22–19:23 对最终构建的补验。
 - **未做/待验收**：HarmonyOS 真机；`star-bank` 分支未合并；本轮文档同步未重跑构建/截图/e2e，核对的是 `/tmp/star-v4-*` 验收产物与仓库最新构建时间戳/内容；5173 开发服务未由文档同步独立复验（验收用 5176 Vite / 5177 真实构建 / 5175 最终复核）。第一轮/第二轮旧室内、旧语音（原读给我听）与旧 GM 口令说明均作历史，以本文与当前源码为准。

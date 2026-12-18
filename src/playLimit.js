@@ -289,6 +289,30 @@ export function createPlayLimit({
     }catch{return error(storageError)}
   }
 
+  // GM/test recovery helper: forget today's already-played time only.
+  // The family limit, today's star bonus and redemption, cutoff and any
+  // pause/hold are intentionally left untouched. Writing an empty interval
+  // list to the shared clock before snapshotting avoids merging the old
+  // ranges back in; a still-active session resumes counting from "now".
+  function clearTodayUsage(){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    try{
+      const before=snapshot()
+      if(!before.storageOk)return {ok:false,code:'storage',error:storageError,state:before}
+      const wasActive=cursor!==null
+      const time=now()
+      try{
+        store().setItem(clockKey,JSON.stringify({day,ranges:[],bonusMs,redeemedToday}))
+      }catch{
+        return {ok:false,code:'storage',error:storageError,state:before}
+      }
+      ranges=[]
+      cursor=wasActive?time:null
+      const next=update()
+      return {ok:true,clearedMs:before.usedMs,state:next}
+    }catch{return {ok:false,code:'storage',error:storageError}}
+  }
+
   // Independent pause reasons (task lock, etc.). Never changes `started` or
   // visibility handling, so releasing a hold resumes only if play was otherwise
   // allowed to count. hold()/release() record elapsed time immediately.
@@ -393,6 +417,7 @@ export function createPlayLimit({
     release,
     clearHolds,
     reset,
+    clearTodayUsage,
     verify:pin=>authorize(pin),
     configure:({pin,limit,newPin,cutoff}={})=>authorize(pin,{limit,newPin,cutoff}),
     dispose(){
