@@ -9,7 +9,7 @@ import {playerRig,createPet} from './characters.js'
 import {homeLimit,playerRank,hungry,canGoOut,moodValue} from './game.js'
 import {i,button,big,ib} from './views.js'
 import {createIndoorWalk,floorPoint,roomTilt} from './indoorWalk.js'
-import {buildStarBankInterior, bankSpots, bankView, bankLighting} from './starBankInterior.js'
+import {buildStarBankInterior, bankSpots, bankView} from './starBankInterior.js'
 import './home.css'
 export {bankView}
 
@@ -73,12 +73,24 @@ export function libraryView(s){
     '<div class="home-exit">'+big('outside','outside','出门','small')+'</div>'
 }
 
-// Pure light recipe per indoor room. The star bank gets its own brighter
-// daylight mix (stronger warm sun, higher sky/hemisphere fill, a cool window
-// rim and a pale sky backdrop) while home/store/library keep their original
-// values. The sun remains the only shadow-casting light in every room.
+// The pet shop's normal indoor daylight recipe. The star bank now uses the
+// exact same values, day AND night: the bank keeps its `night` state for the
+// night sky outside its big window and for the owl being awake, but its room
+// lighting stays at shop-level brightness (no custom dark night mix, no
+// pendant lamp). `interiorLighting('bank', anything)` therefore returns this
+// same recipe; only the sun casts shadows, exactly as before.
+export const STORE_DAY_LIGHT={sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692}
+
+// Which rooms carry the small warm point lamp built in makeHome? The bank
+// doesn't: its old pendant (and that lamp) was removed. Every other room keeps
+// the exact same lamp object as before (the store still has it at intensity 0).
+export function interiorHasLamp(room){return room!=='bank'}
+
+// Pure light recipe per indoor room. home/library keep their original day /
+// night values; the store always uses the shop daylight recipe and the bank
+// mirrors the store. The sun remains the only shadow-casting light.
 export function interiorLighting(room,night){
-  if(room==='bank')return {...bankLighting[night?'night':'day']}
+  if(room==='bank'||room==='store')return {...STORE_DAY_LIGHT}
   return {
     sun:night?.58:2.176,sunColor:night?0xb2ceff:0xfff0d1,
     hemi:night?.69:1.516,hemiSky:night?0x809dfc:0xfffbf5,hemiGround:null,
@@ -97,8 +109,9 @@ export function makeHome(lights,disposeModel,room='home'){
   const sky=scene.children.find(light=>light.isHemisphereLight)
   const lamp=new T.PointLight(0xffbe63,0,13,1.34)
   lamp.position.set(-3.58,2.43,-3.03)
-  if(bank)lamp.position.set(.35,3.6,.75)
-  scene.add(lamp)
+  // The bank has no pendant lamp and no bank-specific point light at all; the
+  // old lamp object stays only for the rooms that always had it.
+  if(interiorHasLamp(room))scene.add(lamp)
   scene.background=new T.Color(0xf5c692)
   const setNight=store||library||bank?null:buildCottage(scene)
   const tick=store?buildStore(scene):library?buildLibrary(scene):bank?buildStarBankInterior(scene):null
@@ -135,9 +148,10 @@ export function makeHome(lights,disposeModel,room='home'){
     const ids=store||library||bank?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
     motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:bank?[bankSpots.pet]:petSpots)
     homeUI=null
-    // Room-specific light recipe: the bank's brighter day / layered night mix
-    // reuses the existing sun/hemi/rim/lamp, so no extra shadow-casting light
-    // is introduced. Other rooms keep their original values.
+    // Room-specific light recipe. `night` is still true for the bank (it
+    // drives the window sky + awake owl), while interiorLighting('bank', …)
+    // returns the store's bright recipe. Only the existing sun/hemi/rim and
+    // (for non-bank rooms) lamp are touched — no new shadow-casting light.
     const li=interiorLighting(room,night)
     sunlight.intensity=li.sun
     sunlight.color.set(li.sunColor)
@@ -148,7 +162,7 @@ export function makeHome(lights,disposeModel,room='home'){
       const rim=scene.children.find(l=>l.isDirectionalLight&&l!==sunlight)
       if(rim){rim.intensity=li.rim;rim.color.set(li.rimColor)}
     }
-    lamp.intensity=li.lamp
+    if(interiorHasLamp(room))lamp.intensity=li.lamp
     scene.background.set(li.background)
     if(library)helloAt=-Infinity
     for(const [id,model] of companions){
