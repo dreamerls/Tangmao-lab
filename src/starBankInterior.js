@@ -10,6 +10,18 @@ import {icon} from './icons.js'
 // the owl behind it (x=0). `tasks` and `achievements` sit on the counter's
 // two inner stands (left / right of the owl); `left` / `right` stay on the
 // walkable side wings so the room walk still has two side goals.
+// Cream flip-clock look, shared by all 27 digital clocks. No external font:
+// a bold rounded / sans system stack draws the digits on a proc canvas.
+export const FLIP_FONT='"Arial Rounded MT Bold","Avenir Next","Trebuchet MS","Segoe UI",Arial,sans-serif'
+export const FLIP_CLOCKS='cream-flip'
+export const FLIP_CLOCK_STYLE={style:FLIP_CLOCKS,font:FLIP_FONT,ink:'#3a281b',card:'#f8eedb',cardTop:'#fff8ea',cardBottom:'#e8d7bb',seam:'#bca98a',brass:'#e1b768',case:0x4a3022}
+export const FLIP_SPECS={
+  wallHM:{w:1.43,h:.58,canvasW:1024,canvasH:416},
+  wallHMS:{w:1.78,h:.58,canvasW:1024,canvasH:334},
+  deskHM:{w:1.0,h:.44,canvasW:640,canvasH:282},
+  box:{w:.92,h:.36,canvasW:384,canvasH:150,digitH:.25}
+}
+
 // 24 fixed random HH:MM times for the archive boxes: a fixed seed gives the
 // same list on every visit; they are all distinct, never sorted, and never the
 // local minute at load time (nor the following minute). They are static and
@@ -50,14 +62,14 @@ export const bankSpots={
 // On the long straight counter the six decorative pieces are spread out a
 // little; the two interactive stands stay near the owl (left / right).
 export const bankCounterItems=[
-  {id:'hourglass',x:-4.25,z:.10},
-  {id:'deskClock',x:-3.55,z:.10},
-  {id:'scroll',x:-2.90,z:.10},
+  {id:'hourglass',x:-4.05,z:.10},
+  {id:'deskClock',x:-3.42,z:.10},
+  {id:'scroll',x:-2.82,z:.10},
   {id:'tasks',x:-1.50,z:.10},
   {id:'books',x:1.50,z:.10},
-  {id:'quill',x:2.90,z:.10},
-  {id:'seal',x:3.55,z:.10},
-  {id:'starJar',x:4.25,z:.10}
+  {id:'quill',x:2.82,z:.10},
+  {id:'seal',x:3.42,z:.10},
+  {id:'starJar',x:4.05,z:.10}
 ]
 
 // Layout shared by the built clock hall and the revision tests.
@@ -70,7 +82,7 @@ export const bankLayout={
   counterItems:bankCounterItems,
   archive:{
     cabinets:[{x1:-6.05,x2:-1.42,top:3.72},{x1:1.42,x2:6.05,top:3.72}],
-    tiers:4,itemsPerTier:4,boxes:24,capsules:8,
+    tiers:4,itemsPerTier:4,boxes:24,capsules:8,boxW:1.0,boxH:.50,screenW:.92,screenH:.36,screenZ:-3.963,
     shelfY:[.48,1.28,2.08,2.88],tierY:[.79,1.59,2.39,3.19],
     // 24 random HH:MM for the metal archive boxes, in reading order: left
     // cabinet (top box row → bottom), then right cabinet. Capsules stay unnumbered.
@@ -92,13 +104,13 @@ export const bankLayout={
   // six original round wall clocks + four new staggered ones = ten analog clocks
   clocks:[{x:-4.60,y:4.14,r:.34},{x:-2.92,y:4.18,r:.2},{x:-5.82,y:4.18,r:.16},
     {x:4.60,y:4.14,r:.34},{x:2.92,y:4.18,r:.2},{x:5.82,y:4.18,r:.16},
-    {x:-3.75,y:4.13,r:.26},{x:3.75,y:4.13,r:.26},{x:-1.72,y:4.18,r:.15},{x:1.72,y:4.18,r:.15}],
+    {x:-3.75,y:4.13,r:.26},{x:3.75,y:4.13,r:.26},{x:-2.18,y:4.18,r:.15},{x:2.18,y:4.18,r:.15}],
   // three live local-time numeral clocks: wall HH:MM + wall HH:MM:SS above the
   // portal, and a little desk HH:MM clock at the left end of the counter.
   digitalClocks:[
-    {id:'wallHM',kind:'wall',x:-.72,y:4.27,z:-4.50,digitZ:-4.42,digits:4,size:.20,color:0xffe08a,w:1.06,h:.40,seconds:false},
-    {id:'wallHMS',kind:'wall',x:.72,y:4.27,z:-4.50,digitZ:-4.42,digits:6,size:.17,color:0x9df2d8,w:1.20,h:.40,seconds:true},
-    {id:'deskHM',kind:'desk',x:-4.95,y:1.19,z:.10,digitZ:.268,digits:4,size:.17,color:0xffe08a,w:.70,h:.28,seconds:false}
+    {id:'wallHM',kind:'wall',x:-1.03,y:4.32,z:-4.28,w:1.43,h:.58,digits:4,seconds:false,canvasW:1024,canvasH:416,color:0xffe08a},
+    {id:'wallHMS',kind:'wall',x:.86,y:4.32,z:-4.28,w:1.78,h:.58,digits:6,seconds:true,canvasW:1024,canvasH:334,color:0x9df2d8},
+    {id:'deskHM',kind:'desk',x:-4.95,y:1.30,z:.40,w:1.0,h:.44,digits:4,seconds:false,canvasW:640,canvasH:282,color:0xffe08a}
   ],
   // grandfather clock to the owl's right, behind the counter, local time +
   // slow pendulum (amp .14 rad, 2.4 s). Decorative: no hotspot, no sound.
@@ -106,9 +118,16 @@ export const bankLayout={
   floor:{tile:.68,cols:19,rows:13,colors:[0xfbf4e3,0xe4f0ec],medallion:{x:0,z:2.65,r:1.5}},
   cornerHourglasses:[[-5.95,3.35],[5.95,3.35]],
   // little extras at the counter ends (decorative only; no hotspots, no sound)
-  decor:{pocketWatches:[[-6.02,.14],[6.02,.14]],miniHourglasses:[[-5.66,.16],[5.66,.16]]},
+  decor:{pocketWatches:[[-6.04,.14],[6.04,.14]],miniHourglasses:[[-5.72,.16],[5.72,.16]]},
   pendant:false
 }
+
+// 27 cream flip-clock descriptors (3 live + 24 static archive boxes).
+// Node tests can read text/size/font metadata without any canvas.
+bankLayout.flipClocks=[
+  ...bankLayout.digitalClocks.map(d=>({id:d.id,kind:d.kind,live:true,style:FLIP_CLOCKS,text:'',w:d.w,h:d.h,canvasW:d.canvasW,canvasH:d.canvasH,font:FLIP_FONT,digits:d.digits,seconds:d.seconds,ink:FLIP_CLOCK_STYLE.ink,card:FLIP_CLOCK_STYLE.card})),
+  ...bankLayout.archive.boxClocks.map((c,i)=>({id:'box-'+String(i+1).padStart(2,'0'),kind:'box',live:false,style:FLIP_CLOCKS,text:c.time,w:FLIP_SPECS.box.w,h:FLIP_SPECS.box.h,canvasW:FLIP_SPECS.box.canvasW,canvasH:FLIP_SPECS.box.canvasH,font:FLIP_FONT,digits:4,seconds:false,ink:FLIP_CLOCK_STYLE.ink,card:FLIP_CLOCK_STYLE.card,x:c.x,y:c.y}))
+]
 
 // Hotspot boxes for bankView(): the owl's head+chest, the task stand on the
 // counter's left inner side, and the achievement books on its right.
@@ -506,45 +525,127 @@ export function buildOwl({zzz=false}={}){
 // the front corners. Lighting stays exactly the store's STORE_DAY_LIGHT (handled
 // by home.js) — the dark cabinets are kept mid-walnut so the room stays bright.
 
-const DIGIT_SEGS=['0','1','2','3','4','5','6','7','8','9']
-const DIGIT_ON={
-  '0':[1,1,1,1,1,1,0],'1':[0,1,1,0,0,0,0],'2':[1,1,0,1,1,0,1],'3':[1,1,1,1,0,0,1],
-  '4':[0,1,1,0,0,1,1],'5':[1,0,1,1,0,1,1],'6':[1,0,1,1,1,1,1],'7':[1,1,1,0,0,0,0],
-  '8':[1,1,1,1,1,1,1],'9':[1,1,1,1,0,1,1]
+// ---------------------------------------------------------------------------
+// Cream flip-clock faces (all 27 digital clocks): a procedural high-res canvas
+// texture drawn in the browser. Cream rounded cards, dark-brown bold rounded
+// digits, clear colon dots, a very light horizontal flip seam + hinge pins and
+// a subtle top sheen / lower shade. No external fonts or images; Node skips the
+// canvas and gets a tiny cream DataTexture fallback + inspectable text metadata.
+// ---------------------------------------------------------------------------
+function flipRoundRect(ctx,x,y,w,h,r){
+  ctx.beginPath()
+  ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r)
+  ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h)
+  ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r)
+  ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath()
 }
-
-// Seven-segment geometric digits (brass on a dark number plate). `s` is the
-// digit height; the two-digit plate stays readable from the room camera.
-function segNumber(parent,str,x,y,z,s,color=0xffe3a2,depth=.014){
-  const segs=[[0,.42,.62,.15],[.42,.21,.15,.36],[.42,-.21,.15,.36],[0,-.42,.62,.15],[-.42,-.21,.15,.36],[-.42,.21,.15,.36],[0,0,.62,.15]]
-  const step=s*.72
-  for(let i=0;i<str.length;i++){
-    const on=DIGIT_ON[str[i]]||[]
-    const cx=x+(i-(str.length-1)/2)*step
-    for(let j=0;j<7;j++)if(on[j])box(parent,color,cx+segs[j][0]*s,y+segs[j][1]*s,z,segs[j][2]*s,segs[j][3]*s,depth,.004)
-  }
+function drawFlipCard(ctx,x,y,cw,ch,digit,fs,W){
+  const r=Math.min(cw*.11,ch*.12),cy=y+ch/2
+  const grad=ctx.createLinearGradient(0,y,0,y+ch)
+  grad.addColorStop(0,FLIP_CLOCK_STYLE.cardTop);grad.addColorStop(.47,FLIP_CLOCK_STYLE.card)
+  grad.addColorStop(.51,'#f2e5cf');grad.addColorStop(1,FLIP_CLOCK_STYLE.cardBottom)
+  // no hard outline: the dark walnut gap alone separates the cards
+  ctx.fillStyle=grad;flipRoundRect(ctx,x,y,cw,ch,r);ctx.fill()
+  // very soft lower-half shade + tiny top sheen (kept inside the card)
+  ctx.save();flipRoundRect(ctx,x,y,cw,ch,r);ctx.clip()
+  const sh=ctx.createLinearGradient(0,y+ch*.5,0,y+ch)
+  sh.addColorStop(0,'rgba(70,45,20,.10)');sh.addColorStop(.5,'rgba(70,45,20,0)');sh.addColorStop(1,'rgba(70,45,20,.12)')
+  ctx.fillStyle=sh;ctx.fillRect(x,y+ch*.5,cw,ch*.5)
+  const sheen=ctx.createLinearGradient(0,y,0,y+ch*.2)
+  sheen.addColorStop(0,'rgba(255,255,255,.5)');sheen.addColorStop(1,'rgba(255,255,255,0)')
+  ctx.fillStyle=sheen;ctx.fillRect(x,y,cw,ch*.2)
+  ctx.restore()
+  // one very light horizontal flip seam (no frame, no hinge dots)
+  const sy=cy,sw=cw*.86,sx=x+(cw-sw)/2
+  ctx.fillStyle='rgba(88,62,34,.20)';ctx.fillRect(sx,sy-Math.max(1,ch*.005),sw,Math.max(1.5,ch*.010))
+  ctx.fillStyle='rgba(255,255,255,.42)';ctx.fillRect(sx,sy+Math.max(1,ch*.005),sw,Math.max(1,ch*.003))
+  // dark-brown bold digit, optically centred via measured ascent/descent
+  ctx.save()
+  ctx.font='700 '+fs+'px '+FLIP_FONT;ctx.textAlign='center';ctx.textBaseline='alphabetic'
+  const m=ctx.measureText('0'),asc=m.actualBoundingBoxAscent||fs*.72,desc=m.actualBoundingBoxDescent||0
+  ctx.fillStyle=FLIP_CLOCK_STYLE.ink
+  ctx.fillText(digit,x+cw/2,cy+(asc-desc)/2)
+  ctx.restore()
 }
-
-// Seven-segment layout shared by the static archive-box clocks and the live ones.
-const SEG7=[[0,.42,.62,.15],[.42,.21,.15,.36],[.42,-.21,.15,.36],[0,-.42,.62,.15],[-.42,-.21,.15,.36],[-.42,.21,.15,.36],[0,0,.62,.15]]
-// Draw a "HH:MM" or "HH:MM:SS" string as static seven-segment digits (used for
-// the 24 archive-box clocks). Colons are two small squares; width auto-centres.
-function segTime(parent,text,x,y,z,s,color,depth=.016){
-  const dw=.62*s,gap=.18*s,cw=.24*s,chars=[...text]
-  const widths=chars.map(ch=>ch===':'?cw:dw)
-  const total=widths.reduce((a,b)=>a+b,0)+gap*(chars.length-1)
-  let cx=x-total/2
-  for(let i=0;i<chars.length;i++){
-    const ch=chars[i],w=widths[i],mx=cx+w/2
-    if(ch===':'){
-      for(const sy of [-1,1])box(parent,color,mx,y+sy*.20*s,z,cw*.52,cw*.52,depth,.004)
-    } else {
-      const on=DIGIT_ON[ch]||[]
-      for(let j=0;j<7;j++)if(on[j])box(parent,color,mx+SEG7[j][0]*s,y+SEG7[j][1]*s,z,SEG7[j][2]*s,SEG7[j][3]*s,depth,.004)
+// Paint a whole 'HH:MM' / 'HH:MM:SS' cream flip-clock face into a 2D context.
+function drawFlipFace(ctx,W,H,text,tight=false){
+  const chars=text.replace(/:/g,'')
+  const digits=chars.length,colonCount=digits/2-1,six=digits===6
+  // card gaps / colon slots are sized so they stay visible at 1280 (about 2–3 px dark gap
+  // between adjacent cream cards, a 4–8 px wide colon column with two clear dots).
+  const mx=tight?4:(six?14:(W<800?12:20))
+  const my=Math.round(H*.07)
+  const gap=tight?8:(six?17:(W<800?18:26))
+  const colonW=tight?46:(six?58:(W<800?55:104))
+  const cw=(W-2*mx-colonCount*colonW-(digits+colonCount-1)*gap)/digits
+  const ch=H-2*my,cy=H/2
+  ctx.clearRect(0,0,W,H)
+  // dark walnut backing shows only in the gaps around the cream cards
+  const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#2b1c13');bg.addColorStop(1,'#1b110b')
+  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
+  // font size: fill the card height but never let a digit touch the card sides
+  ctx.font='700 100px '+FLIP_FONT
+  const emW=Math.max(.32,ctx.measureText('0').width/100)
+  const fs=Math.max(10,Math.floor(Math.min(ch*1.25,cw*.95/emW)))
+  let x=mx,di=0
+  const slots=digits+colonCount
+  for(let s=0;s<slots;s++){
+    if(s%3===2){
+      // bold brass-gold colon: two big round dots with a dark rim so they read at 1280
+      const cx=x+colonW/2,rr=Math.max(3,Math.min(colonW*.34,ch*.12)),rim=Math.max(1.5,rr*.24)
+      for(const sy of [-1,1]){
+        const dy=cy+sy*ch*.17
+        ctx.fillStyle='rgba(28,17,10,.95)';ctx.beginPath();ctx.arc(cx,dy,rr+rim,0,Math.PI*2);ctx.fill()
+        ctx.fillStyle='#f6d488';ctx.beginPath();ctx.arc(cx,dy,rr,0,Math.PI*2);ctx.fill()
+        ctx.fillStyle='rgba(255,250,225,.85)';ctx.beginPath();ctx.arc(cx-rr*.28,dy-rr*.30,rr*.34,0,Math.PI*2);ctx.fill()
+      }
+      x+=colonW+gap
+    }else{
+      drawFlipCard(ctx,x,my,cw,ch,chars[di++],fs,W)
+      x+=cw+gap
     }
-    cx+=w+gap
   }
+  return {cw,ch,fs,digits,colonCount}
 }
+// Get a 2D canvas (injectable factory → browser document → null in Node).
+function flipCanvas(factory,w,h){
+  if(typeof factory==='function'){
+    const c=factory(w,h)
+    if(c&&typeof c.getContext==='function'){c.width=w;c.height=h;return c}
+  }
+  if(typeof document!=='undefined'){
+    const c=document.createElement('canvas');c.width=w;c.height=h;return c
+  }
+  return null
+}
+// Build the texture for one flip-clock face. Returns {canvas,ctx,tex}; in Node
+// (or without a canvas) `ctx` is null and the material gets a 2×2 cream
+// DataTexture, while the text/style metadata stays fully inspectable.
+function makeFlipTexture(factory,W,H,text,tight=false){
+  const canvas=flipCanvas(factory,W,H)
+  if(canvas){
+    const ctx=canvas.getContext('2d')
+    drawFlipFace(ctx,W,H,text,tight)
+    const tex=new T.CanvasTexture(canvas)
+    tex.colorSpace=T.SRGBColorSpace
+    tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
+    tex.generateMipmaps=true;tex.anisotropy=4;tex.needsUpdate=true
+    return {canvas,ctx,tex}
+  }
+  const data=new Uint8Array(2*2*4)
+  for(let i=0;i<4;i++){data[i*4]=248;data[i*4+1]=238;data[i*4+2]=219;data[i*4+3]=255}
+  const tex=new T.DataTexture(data,2,2,T.RGBAFormat)
+  tex.colorSpace=T.SRGBColorSpace;tex.minFilter=T.LinearFilter;tex.magFilter=T.LinearFilter;tex.needsUpdate=true
+  return {canvas:null,ctx:null,tex}
+}
+function flipPlane(tex,w,h,x,y,z){
+  const geo=new T.PlaneGeometry(w,h)
+  const mat=new T.MeshBasicMaterial({map:tex,toneMapped:false})
+  const m=new T.Mesh(geo,mat)
+  m.position.set(x,y,z);m.name='flip-face';m.renderOrder=4
+  return m
+}
+
 // Local wall-clock angles (radians, clockwise from 12). The second hand steps
 // once a second; minute and hour hands follow (continuous, so they move with it).
 export function clockAngles(date){
@@ -608,17 +709,15 @@ export function buildStarBankInterior(scene,opts={}){
   const boxTones=[0xefb79c,0x98d2cc,0xaac5e2,0xeacf9b,0xe1bcca,0xc7ddcf,0xf7d6a8,0xafcbdb,0xf9ecd7,0xf2dcc0]
   const boxLight=[0xf1d9ae,0xaee3db,0xbbd0e6,0xe6cc95,0xdec0cb,0xc0d8c3,0xf2d3a5,0xbdd4de,0xf9edcf,0xf3e2c2]
   function archiveBox(x,y,time,idx){
-    const w=.92,h=.44,d=.26,i=idx%boxTones.length
+    // wider/taller box so the enlarged .92×.36 flip screen still clears its neighbours
+    const w=1.0,h=.50,d=.27,i=idx%boxTones.length
     box(g,boxTones[i],x,y,-4.14,w,h,d,.035)
-    box(g,boxLight[i],x,y+.207,-4.0,w-.08,.022,.024,.008)
-    // big brass-framed dark digital screen showing this box's fixed random HH:MM
-    // (warm gold / mint glowing seven-segment digits; static, never ticks).
-    // The plate fills most of the box front so the time stays readable at 1280.
-    box(g,0xe1b768,x,y+.012,-3.996,.86,.372,.034,.024)
-    box(g,0x262a36,x,y+.012,-3.975,.78,.28,.022,.012)
-    box(g,0x1a1e27,x,y+.012,-3.962,.72,.225,.014,.008)
-    segTime(g,time,x,y+.012,-3.949,.22,idx%2?0xffe08a:0x9df2d8,.02)
-    for(const sx of [-1,1])ball(g,0xe1b768,x+sx*.41,y+.012,-3.985,.016,.016,.012,7)
+    box(g,boxLight[i],x,y+.236,-3.998,w-.10,.019,.022,.007)
+    // flip-clock case: dark-wood mat + brass hairline frame + corner pins.
+    // The cream face is a CanvasTexture plane added after batch() (one per box).
+    box(g,0x4a3022,x,y+.004,-3.999,.988,.462,.032,.022)
+    box(g,0xe1b768,x,y+.004,-3.984,.965,.41,.03,.018)
+    for(const sx of [-1,1])for(const sy of [-1,1])ball(g,0xd9ae5d,x+sx*.482,y+sy*.223,-3.974,.014,.014,.012,7)
   }
   function timeCapsule(x,y,idx){
     const shell=[0x2f6f6d,0x9a6b3f,0x475b7c,0x7c5a3c][idx%4]
@@ -649,7 +748,7 @@ export function buildStarBankInterior(scene,opts={}){
     for(const y of CAB.shelfY)box(g,0xe9d0b4,cx,y,-4.24,w-.28,.075,.42,.02)
     box(g,0xe9d0b4,cx,top-.115,-4.24,w-.28,.075,.42,.02)
     // centre mullion + brass corner studs
-    box(g,0xc2a287,cx,top/2+.1,-4.14,.09,top-.5,.06,.015)
+    box(g,0xc2a287,cx,top/2+.1,-4.31,.09,top-.5,.06,.015)
     for(const sx of [cab.x1+.03,cab.x2-.03])for(const y of [.45,top-.15])ball(g,0xe1b768,sx,y,-4.0,.03,.03,.025,8)
     for(const ty of [...CAB.tierY].reverse()){
       const xs=[-1.55,-.52,.52,1.55]
@@ -706,13 +805,12 @@ export function buildStarBankInterior(scene,opts={}){
     ball(g,0xfff0c0,c.x-.02,c.y+.02,zc+.105,.014,.014,.012,7)
   })
 
-  // ---- wall digital clock frames above the portal (dark screens; live digits are separate meshes) ----
+  // ---- wall flip-clock cases: dark wood + brass hairline bezel (cream faces are textured planes) ----
   for(const d of L.digitalClocks){
     if(d.kind!=='wall')continue
-    box(g,0xd9ae5d,d.x,d.y,d.z,d.w+.10,d.h+.10,.06,.024)
-    box(g,0x262a36,d.x,d.y,d.z+.036,d.w,d.h,.03,.016)
-    box(g,0x171b23,d.x,d.y,d.z+.055,d.w-.06,d.h-.06,.018,.012)
-    for(const sx of [-1,1])for(const sy of [-1,1])ball(g,0xd9ae5d,d.x+sx*(d.w/2+.03),d.y+sy*(d.h/2+.03),d.z+.035,.024,.024,.02,8)
+    box(g,0x4a3022,d.x,d.y,d.z-.105,d.w+.14,d.h+.14,.12,.03)      // dark wood case
+    box(g,0xe1b768,d.x,d.y,d.z-.05,d.w+.07,d.h+.07,.05,.02)       // thin brass frame
+    for(const sx of [-1,1])for(const sy of [-1,1])ball(g,0xd9ae5d,d.x+sx*(d.w/2+.045),d.y+sy*(d.h/2+.045),d.z-.03,.022,.022,.018,8)
   }
 
   // ---- full-length deep-brown wood-grain counter (seals customer floor from staff area) ----
@@ -962,7 +1060,7 @@ export function buildStarBankInterior(scene,opts={}){
     for(const [dx,dy,dz] of [[-.19,.06,.08],[-.24,.045,.1],[-.2,.035,.125]])ball(p,0xd9ae5d,dx,dy,dz,.03,.03,.025,8)
     starMesh(p,0xffd76a,0,.175,.065,.04,.012,0)
   }
-  pocketWatch(-6.02,.14);pocketWatch(6.02,.14)
+  for(const [x,z] of L.decor.pocketWatches)pocketWatch(x,z)
   function miniHourglass(x,z){
     const p=group(g,x,top,z)
     cyl(p,0x6b5140,0,.015,0,.125,.14,.03,16)
@@ -978,17 +1076,22 @@ export function buildStarBankInterior(scene,opts={}){
     ring(p,0xd9ae5d,0,.185,0,.037,.014,14)
     ball(p,0xffffff,-.025,.275,.045,.014,.024,.01,7)
   }
-  miniHourglass(-5.66,.16);miniHourglass(5.66,.16)
+  for(const [x,z] of L.decor.miniHourglasses)miniHourglass(x,z)
   {
-    const d=L.digitalClocks[2],x=d.x,z=d.z
-    box(g,0x6b5140,x,top+.03,z,.82,.06,.42,.025)
-    box(g,0xd9ae5d,x,top+.068,z,.76,.022,.36,.01)
-    box(g,0x97725a,x,top+.16,z-.005,.74,.17,.26,.03)
-    box(g,0x866249,x,top+.26,z-.005,.80,.055,.32,.022)
-    box(g,0xe1b768,x,top+.19,z+.118,.76,.31,.03,.02)
-    box(g,0x262a36,x,top+.19,z+.137,.685,.245,.022,.012)
-    box(g,0x171b23,x,top+.19,z+.152,.63,.20,.014,.008)
-    for(const s of [-1,1])ball(g,0xd9ae5d,x+s*.37,top+.19,z+.12,.022,.022,.016,8)
+    const d=L.digitalClocks[2],x=d.x,cy=d.y,z=d.z
+    // enlarged 1.0×.44 cream flip face: dark wood mantel case + brass bezel.
+    // The plane sits at z=.40, in front of every case part (bezel front .39).
+    box(g,0x4a3022,x,top+.025,z-.19,.96,.05,.48,.022)              // foot
+    box(g,0xd9ae5d,x,top+.055,z-.19,.90,.018,.42,.008)             // brass base line
+    box(g,0x6b5140,x,cy,z-.20,1.12,.46,.30,.035)                   // dark wood case body
+    box(g,0x97725a,x,cy,z-.19,1.05,.40,.26,.022)                   // front walnut panel
+    box(g,0x4a3022,x,cy+.255,z-.20,1.14,.06,.40,.025)              // top cap
+    box(g,0xd9ae5d,x,cy+.293,z-.20,.98,.018,.32,.008)              // brass top line
+    box(g,0xe1b768,x,cy,z-.035,d.w+.055,d.h+.055,.05,.022)         // thin brass bezel (front .39)
+    box(g,0x34231a,x,cy,z-.070,d.w+.03,d.h+.03,.03,.012)           // shadow lip behind the brass
+    for(const s of [-1,1])ball(g,0xd9ae5d,x+s*(d.w/2+.045),cy,z-.03,.026,.026,.02,8)
+    for(const s of [-1,1])ball(g,0xd9ae5d,x+s*.50,top+.075,z-.20,.025,.025,.02,8)
+    starMesh(g,0xffd86a,x,cy+.315,z-.20,.05,.014,0)
   }
 
   // ---- two small floor hourglasses in the front corners ----
@@ -1069,42 +1172,51 @@ export function buildStarBankInterior(scene,opts={}){
     b.position.set(x,y,-4.258)
   }
 
-  // ---- live local-time clocks: 3 digital displays, portal clock + stars, pendulum clock ----
+  // ---- cream flip-clock faces: 24 static archive boxes + 3 live local-time clocks ----
   const nowFn=typeof opts.now==='function'?opts.now:()=>new Date()
-  const displays=L.digitalClocks.map(d=>{
-    const grp=group();grp.name='bank-digital-'+d.id;scene.add(grp)
-    const sz=d.size,dw=.62*sz,gap=.12*sz,cw=.24*sz
-    const seq=[]
-    for(let k=0;k<d.digits;k++){seq.push({t:'digit',i:k});if(k<d.digits-1&&k%2===1)seq.push({t:'colon'})}
-    const total=seq.reduce((a,q)=>a+(q.t==='digit'?dw:cw),0)+gap*(seq.length-1)
-    let x0=d.x-total/2
-    const digitSegs=[]
-    for(const q of seq){
-      const w=q.t==='digit'?dw:cw,mx=x0+w/2
-      if(q.t==='colon'){
-        for(const sy of [-1,1])box(grp,d.color,mx,d.y+sy*.20*sz,d.digitZ,cw*.5,cw*.5,.022,.004)
-      }else{
-        const arr=[]
-        for(const seg of SEG7)arr.push(box(grp,d.color,mx+seg[0]*sz,d.y+seg[1]*sz,d.digitZ,seg[2]*sz,seg[3]*sz,.022,.004))
-        digitSegs[q.i]=arr
-      }
-      x0+=w+gap
-    }
-    return {d,grp,digitSegs}
-  })
-  let lastText=''
-  function setDisplays(txt){
-    const key=txt.hms
-    if(key===lastText)return
-    lastText=key
-    for(const {d,digitSegs} of displays){
-      const t=(d.seconds?key:key.slice(0,5)).replace(/:/g,'')
-      for(let i=0;i<digitSegs.length;i++){
-        const on=DIGIT_ON[t[i]]||[]
-        for(let j=0;j<7;j++)digitSegs[i][j].visible=!!on[j]
-      }
+  const canvasFactory=opts.createCanvas
+  const flipMetas=[]
+  // 24 static archive-box faces: one CanvasTexture each, drawn once; fixed random HH:MM
+  {
+    const archFlip=group();archFlip.name='bank-flip-archive';scene.add(archFlip)
+    archFlip.userData={style:FLIP_CLOCKS,count:24,static:true}
+    for(let i=0;i<L.archive.boxClocks.length;i++){
+      const bc=L.archive.boxClocks[i],time=bc.time
+      const {tex}=makeFlipTexture(canvasFactory,FLIP_SPECS.box.canvasW,FLIP_SPECS.box.canvasH,time,true)
+      const m=flipPlane(tex,FLIP_SPECS.box.w,FLIP_SPECS.box.h,bc.x,bc.y,-3.963)
+      m.name='bank-flip-box-'+String(i+1).padStart(2,'0')
+      const meta={id:m.name,kind:'box',live:false,static:true,style:FLIP_CLOCKS,text:time,w:FLIP_SPECS.box.w,h:FLIP_SPECS.box.h,canvasW:FLIP_SPECS.box.canvasW,canvasH:FLIP_SPECS.box.canvasH,font:FLIP_FONT,digits:4,seconds:false,ink:FLIP_CLOCK_STYLE.ink,card:FLIP_CLOCK_STYLE.card,x:bc.x,y:bc.y}
+      m.userData=meta
+      archFlip.add(m);flipMetas.push(meta)
     }
   }
+  // three live clocks: wall HH:MM, wall HH:MM:SS, desk HH:MM — local time, redrawn once per second
+  const flipLives=L.digitalClocks.map(d=>{
+    const grp=group();grp.name='bank-digital-'+d.id;scene.add(grp)
+    const initial=d.seconds?'00:00:00':'00:00'
+    const {tex,ctx,canvas}=makeFlipTexture(canvasFactory,d.canvasW,d.canvasH,initial,false)
+    const mesh=flipPlane(tex,d.w,d.h,d.x,d.y,d.z)
+    grp.add(mesh)
+    const meta={id:d.id,kind:d.kind,live:true,static:false,style:FLIP_CLOCKS,text:initial,w:d.w,h:d.h,canvasW:d.canvasW,canvasH:d.canvasH,font:FLIP_FONT,digits:d.digits,seconds:d.seconds,ink:FLIP_CLOCK_STYLE.ink,card:FLIP_CLOCK_STYLE.card,canvas:!!canvas,fallback:!canvas}
+    grp.userData=meta;mesh.userData=meta
+    flipMetas.push(meta)
+    return {d,grp,mesh,meta,tex,ctx,canvas:canvas||null}
+  })
+  room.userData.flipClocks=flipMetas
+  room.userData.flipClockStyle=FLIP_CLOCK_STYLE
+  flipLives.sort((a,b)=>(a.d.kind==='wall'?0:1)-(b.d.kind==='wall'?0:1))
+  function setDisplays(txt){
+    for(const disp of flipLives){
+      const text=disp.d.seconds?txt.hms:txt.hm
+      if(disp.meta.text===text)continue
+      disp.meta.text=text;disp.grp.userData.text=text;disp.mesh.userData.text=text
+      // In the browser the 2D context exists: repaint this one canvas & flag its texture.
+      // In Node (fallback DataTexture) only the metadata text is updated.
+      if(disp.ctx){drawFlipFace(disp.ctx,disp.d.canvasW,disp.d.canvasH,text,false);disp.tex.needsUpdate=true}
+    }
+  }
+  // seed the current local time immediately (before the first update() tick)
+  setDisplays(clockStrings(nowFn()))
 
   // portal centre: big analog local-time clock. The dial, rim and hands all sit
   // in one group that bobs vertically with the 14 stars behind it.
