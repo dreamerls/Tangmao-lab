@@ -233,6 +233,11 @@ export function play(name) {
     case 'remind': chime([79,76],.19,.07); break
     case 'retry': chime([67,64,67],.123,.106); break
     case 'collect': chime([79,86],.072,.137); break
+    case 'starEarn': chime([79,84,88],.12,.09); break
+    case 'owl':
+      chirp([330,294,262],.32,.09,0,'sine')
+      chirp([294,262,247],.4,.07,.34,'sine')
+      break
     case 'love': chime([76,79,81,88],.092,.115); break
     case 'grow':
       for (let i=0; i<3; i++) chirp([315+90*i,533+115*i,611+145*i],.162,.15,.095*i)

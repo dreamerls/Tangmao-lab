@@ -2,6 +2,7 @@
 // "GM 测试工具" button which asks for this passcode first. Change the passcode
 // before a public release.
 import {xpThresholds, xpLimit, playerRank, today} from './game.js'
+import {gmAdjustStars} from './starBank.js'
 import './gm.css'
 
 export const GM_PASSCODE = 'qwer'
@@ -43,6 +44,17 @@ export function installGm({get, commit, family}) {
         '<button type="button" data-gm="coin-plus1000">+1000</button>' +
         '<button type="button" data-gm="coin-set" class="gm-primary">设为该数值</button>' +
       '</div></section>' +
+    '<section class="gm-section"><h3>星光</h3>' +
+      '<div class="gm-now">当前：<b data-gm="stars"></b></div>' +
+      '<label>调整星光（正数增加，负数减少）' +
+        '<input data-gm="star-input" type="number" min="-999999" max="999999" step="1" inputmode="numeric" value="5"></label>' +
+      '<div class="gm-row">' +
+        '<button type="button" data-gm="star-minus5">−5</button>' +
+        '<button type="button" data-gm="star-plus5">+5</button>' +
+        '<button type="button" data-gm="star-plus10">+10</button>' +
+        '<button type="button" data-gm="star-set" class="gm-primary">按输入调整</button>' +
+      '</div>' +
+      '<p class="gm-note">每次调整都会写入星光流水，余额不会低于 0。</p></section>' +
     '<section class="gm-section"><h3>测试快捷</h3>' +
       '<div class="gm-row">' +
         '<button type="button" data-gm="invite">邀请函状态</button>' +
@@ -94,6 +106,7 @@ export function installGm({get, commit, family}) {
   const find = name => dialog.querySelector('[data-gm="' + name + '"]')
   const levelInput = find('level-input')
   const coinInput = find('coin-input')
+  const starInput = find('star-input')
   const status = dialog.querySelector('.gm-status')
   const closeButton = dialog.querySelector('.gm-close')
 
@@ -108,6 +121,7 @@ export function installGm({get, commit, family}) {
     find('level').textContent = rank.level + ' 级 · 经验 ' + s.xp + ' / ' + xpThresholds.at(-1) +
       ' · 今日经验 ' + s.xpDay.count + ' / ' + xpLimit
     find('coins').textContent = s.coins.toLocaleString('zh-CN') + ' 金币'
+    find('stars').textContent = (s.starBank?.balance ?? 0).toLocaleString('zh-CN') + ' 星光'
     if (document.activeElement !== levelInput) levelInput.value = String(rank.level)
     if (document.activeElement !== coinInput) coinInput.value = String(s.coins)
     find('invite').textContent = '邀请函：' + (s.mushroom.invitation ? '已拥有' : '未拥有')
@@ -119,7 +133,10 @@ export function installGm({get, commit, family}) {
     const fam = family?.state?.()
     if (fam) {
       find('family').textContent = fam.storageOk
-        ? (fam.hasPin ? '密码已设置' : '未设置密码') + ' · 每日上限 ' + fam.limit + ' 分钟'
+        ? (fam.hasPin ? '密码已设置' : '未设置密码') + ' · 每日上限 ' + fam.limit + ' 分钟' +
+          (fam.cutoff === null || fam.cutoff === undefined
+            ? ' · 不限制截止'
+            : ' · 截止 ' + String(Math.floor(fam.cutoff / 60)).padStart(2, '0') + ':' + String(fam.cutoff % 60).padStart(2, '0'))
         : '家长数据暂时无法读取'
       find('family-reset').disabled = !fam.storageOk
     }
@@ -164,6 +181,25 @@ export function installGm({get, commit, family}) {
     commit()
     refresh()
     report('金币已设为 ' + next)
+    return true
+  }
+
+  function adjustStars(raw) {
+    const s = state()
+    const amount = integer(raw, -999999, 999999)
+    if (!s || amount === null || amount === 0) {
+      report('请输入 −999,999 到 999,999 之间的非零整数星光')
+      return false
+    }
+    const result = gmAdjustStars(s.starBank, amount, {date: today(), now: Date.now(), note: 'GM 调整'})
+    if (!result?.ok) {
+      report(result?.error || '星光调整失败，请稍后再试')
+      refresh()
+      return false
+    }
+    commit()
+    refresh()
+    report('星光 ' + (amount > 0 ? '+' : '') + amount + '，当前余额 ' + result.balance + ' 星光')
     return true
   }
 
@@ -296,6 +332,10 @@ export function installGm({get, commit, family}) {
   find('coin-clear').addEventListener('click', () => setCoins(0))
   find('coin-plus100').addEventListener('click', () => addCoins(100))
   find('coin-plus1000').addEventListener('click', () => addCoins(1000))
+  find('star-minus5').addEventListener('click', () => adjustStars(-5))
+  find('star-plus5').addEventListener('click', () => adjustStars(5))
+  find('star-plus10').addEventListener('click', () => adjustStars(10))
+  find('star-set').addEventListener('click', () => adjustStars(starInput.value))
   find('invite').addEventListener('click', toggleInvite)
   find('ship').addEventListener('click', toggleShip)
   find('reef').addEventListener('click', unlockReef)
@@ -309,6 +349,9 @@ export function installGm({get, commit, family}) {
   })
   coinInput.addEventListener('keydown', ev => {
     if (ev.key === 'Enter') { ev.preventDefault(); setCoins(coinInput.value) }
+  })
+  starInput.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); adjustStars(starInput.value) }
   })
 
   // Only the gated entry point is handed back to main.js; the editing methods

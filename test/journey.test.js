@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {places, mathChest, region, pathTo, walkable} from '../src/journey.js'
 import {trailStops} from '../src/starlight.js'
-import {floorAt, shore, spring, center, captainSite} from '../src/terrain.js'
+import {floorAt, shore, spring, center, captainSite, starPad, starBank, starPadSign, onPad, starPathSamples} from '../src/terrain.js'
 
 const destinations = Object.entries(places)
 
@@ -28,7 +28,7 @@ function checkRoute(start, route, label) {
 }
 
 test('each map destination has a walkable landing in its own region', () => {
-  for (const id of ['plaza','fountain','woods','garden','harbor','shipyard','pool','beach','mist']) {
+  for (const id of ['plaza','fountain','woods','garden','harbor','shipyard','pool','beach','bank','mist']) {
     assert.ok(places[id], 'missing destination ' + id)
   }
   for (const [id, {land}] of destinations) {
@@ -161,4 +161,105 @@ test('the fountain blocks the water but permits the walk from prayer to the hidd
     checkRoute(start,route,'star butterfly '+j)
     start=end
   }
+})
+
+test('the star shelf is a local 9 × 6.6 walkable overlay on the north-east beach',()=>{
+  assert.equal(starPad.w,9)
+  assert.equal(starPad.d,6.6)
+  assert.ok(Math.abs(starPad.x-21.8)<.01&&Math.abs(starPad.z-.6)<.01)
+  // bounding box extremes, checked on the mid-edges of the rounded rectangle
+  for(const [x,z] of [[17.3,.6],[26.3,.6],[21.8,-2.7],[21.8,3.9]])assert.ok(onPad(x,z),'shelf edge at '+[x,z])
+  assert.ok(!onPad(17.29,.6)&&!onPad(26.31,.6)&&!onPad(21.8,-2.71)&&!onPad(21.8,3.91))
+  // a 90° corner is cut away by the rounded rim (not a raw rectangle)
+  assert.equal(onPad(17.35,3.85),false)
+  // shelf top is raised grass: floorAt is positive and the old shore below is water
+  for(const [x,z] of [[18.4,.6],[24.4,.6],[21.8,-1.9],[21.8,3.1]]){
+    assert.equal(region(x,z),'bank','shelf region at '+[x,z])
+    assert.ok(walkable(x,z),'shelf walkable at '+[x,z])
+    assert.ok(floorAt(x,z)>0,'shelf is raised at '+[x,z])
+  }
+  // the shelf rim itself is not walkable, and the bank footprint is solid
+  assert.equal(walkable(17.32,.6),false,'outer rim is not walkable')
+  assert.equal(walkable(26.28,.6),false,'outer rim is not walkable')
+  assert.equal(walkable(21.0,1.0),false,'bank footprint is blocked')
+  assert.equal(walkable(19.2,2.2),false,'bank footprint is blocked')
+  assert.equal(walkable(19.0,-.2),false,'bank footprint is blocked')
+  // the global coast formula is not modified: the shelf simply overlays old sea
+  assert.ok(shore(22,.6)>2,'old shore still runs through the shelf footprint')
+  assert.ok(shore(26.3,.6)>5.5,'old sea still lies beyond the shelf')
+  assert.ok(shore(17.3,.6)>.05,'old surf still exists just west of the shelf')
+  // walking off the east/south shelf edge is still blocked where it is not land
+  assert.equal(walkable(26,.5),false)
+  assert.equal(walkable(24.5,-2.6),false)
+})
+
+test('the star-bank landing, map stop and path are in sync',()=>{
+  assert.ok(places.bank)
+  assert.equal(places.bank.name,'星光银行')
+  assert.equal(places.bank.icon,'bank')
+  assert.equal(region(...places.bank.land),'bank')
+  assert.ok(walkable(...places.bank.land))
+  assert.ok(onPad(...places.bank.land,.42),'landing is inside the walkable shelf')
+  assert.equal(places.bank.land[1]>starBank.front,true)
+  // every map stop can walk to the bank through the front-yard path
+  for(const [id,{land}] of destinations){
+    if(id==='bank')continue
+    const route=pathTo(...land,...places.bank.land)
+    assert.deepEqual(route.at(-1),places.bank.land,id+' must reach the bank landing')
+    checkRoute(land,route,id+' → bank')
+    // the whole walk enters the shelf through the western front-yard gate
+    let entered=false,[px,pz]=land
+    for(const [u,v] of route){
+      const n=Math.ceil(Math.hypot(u-px,v-pz)/.05)
+      for(let j=0;j<=n;j++){
+        const x=px+(u-px)*j/n,z=pz+(v-pz)*j/n
+        if(x>16.2&&x<19.4&&z>1.7&&z<3.0)entered=true
+      }
+      px=u;pz=v
+    }
+    assert.ok(entered,id+' should approach through the front-yard path')
+  }
+  // the painted connector's centre line is walkable from the east loop to the yard
+  const samples=starPathSamples(70)
+  for(const [x,z] of samples)assert.ok(walkable(x,z),'connector path sample blocked at '+[x,z])
+  assert.equal(region(...samples[0]),'beach')
+  assert.equal(region(...samples.at(-1)),'bank')
+  assert.ok(samples.some(([x,z])=>x<17.3&&x>15),'connector starts on the old beach')
+  assert.ok(samples.some(([x,z])=>x>18.5&&x<20.3&&z>2.5),'connector reaches the front yard')
+})
+
+test('the star bank keeps clear of the garden, the old path, the shelf edge and the new shore',()=>{
+  const left=starBank.x-starBank.w/2,right=starBank.x+starBank.w/2
+  const back=starBank.z-starBank.d/2,front=starBank.z+starBank.d/2
+  assert.deepEqual([left,right,back,front],[18.9,23.1,-.6,2.4])
+  const rectDist=(ax1,ax2,az1,az2,bx1,bx2,bz1,bz2)=>Math.hypot(Math.max(0,ax1-bx2,bx1-ax2),Math.max(0,az1-bz2,bz1-az2))
+  // nearest garden bed (west of the bank) — edge-to-edge
+  const garden=rectDist(left,right,back,front,10.75,17.24,-8.58,-4.63)
+  assert.ok(garden>=3.6,'garden clearance too small: '+garden.toFixed(2))
+  // existing east loop: cubic from (20,-10) through (20,-5),(18,-2) to (13,-2)
+  let loop=Infinity
+  for(let i=0;i<=400;i++){
+    const t=i/400,u=1-t
+    const x=u*u*u*20+3*u*u*t*20+3*u*t*t*18+t*t*t*13
+    const z=u*u*u*-10+3*u*u*t*-5+3*u*t*t*-2+t*t*t*-2
+    loop=Math.min(loop,rectDist(left,right,back,front,x,x,z,z))
+  }
+  assert.ok(loop>2.85&&loop<3.35,'clearance to the existing east loop: '+loop.toFixed(2))
+  // front yard: bank south edge to the shelf's south edge
+  assert.ok(Math.abs(-starPadSign(starBank.x,front)-1.5)<.02,'front yard depth')
+  // east side: bank edge to the new shoreline (the shelf's east edge at z .6)
+  assert.ok(Math.abs(-starPadSign(right,starPad.z)-3.2)<.02,'bank to new shore')
+  // the shelf is the new shoreline: old sea sits immediately beyond it
+  assert.ok(onPad(26.3,.6)&&!onPad(26.31,.6))
+  // the connector skirts the fixed starfish instead of moving it
+  const fish=[16.477,2.953],palm=[16.16,.64]
+  let nearFish=Infinity,nearPalm=Infinity
+  for(const [x,z] of starPathSamples(90)){
+    nearFish=Math.min(nearFish,Math.hypot(x-fish[0],z-fish[1]))
+    nearPalm=Math.min(nearPalm,Math.hypot(x-palm[0],z-palm[1]))
+  }
+  assert.ok(nearFish>.72,'connector should not run over the fixed starfish')
+  assert.ok(nearPalm>1.3,'connector should stay west/clear of the beach palm')
+  // the old loop where it passes the bank stays walkable (not swallowed by the shelf)
+  for(const [x,z] of [[17.2,-3.05],[16.6,-2.85],[15.6,-2.34],[14.8,-2.15]])assert.ok(walkable(x,z),'old east loop blocked at '+[x,z])
 })

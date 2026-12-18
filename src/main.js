@@ -20,7 +20,7 @@ import {confirmation,askFirst} from './confirm.js'
 import {gladeLand} from './mushroomGlade.js'
 import {grovePanel,playGrove,exchangeLink} from './mushroomPlay.js'
 import {trailStops} from './starlight.js'
-import {homeView,storeView,libraryView} from './home.js'
+import {homeView,storeView,libraryView,bankView} from './home.js'
 import {places,treeSites,mathChest} from './journey.js'
 import {islandTime,closedForNight,sleepUntilMorning,makeNightSignal} from './daylight.js'
 import {lighthouseSite} from './terrain.js'
@@ -35,6 +35,14 @@ import {pray,catchButterfly,treasureValues,sellTreasure,key,animals,names,gear,t
 import {i,ib,button,hud,makePanel,growthTime,gardenTip,noCropQuiz,skillSpeech,fishing} from './views.js'
 import {installGm} from './gm.js'
 import {createPlayClock} from './playClock.js'
+import {starTasksView, starTaskLockView, starBankView, normalizeStarBankSection} from './starBankView.js'
+import {createStarBankSettings} from './starBankSettings.js'
+import {ensureDay, completeTask, confirmAchievement, redeemStars, rollbackRedeem, listAchievements, REDEEM_OPTIONS} from './starBank.js'
+import {askParentPin} from './parentPin.js'
+import {runOnboarding} from './onboarding.js'
+import './starBank.css'
+import './starBankSettings.css'
+import './starExchange.css'
 
 const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
@@ -48,15 +56,41 @@ let opening=true,mini=null,lastRank,prevXp=0
 const welcome=$('#welcome')
 const companion=()=>s.friends[s.active]
 const nightSignal=makeNightSignal()
+let hadSaved=false
 try{
   const saved=localStorage.getItem(key)
-  if(saved)s=validate(JSON.parse(saved))
+  if(saved){hadSaved=true;s=validate(JSON.parse(saved))}
 }catch{loaded=false}
+const onboardingKey='paw.public.onboarding.v1'
+let onboardingRequired=true
+try{
+  const onboardingState=localStorage.getItem(onboardingKey)
+  if(onboardingState==='done')onboardingRequired=false
+  else if(onboardingState==='progress')onboardingRequired=true
+  else if(hadSaved&&loaded){
+    localStorage.setItem(onboardingKey,'done')
+    onboardingRequired=false
+  }
+}catch{onboardingRequired=!(hadSaved&&loaded)}
 let locked=false,editor=null
 const playLimit=createPlayLimit({onChange:syncLimit})
 const gm=installGm({get:()=>s,commit,family:{state:()=>playLimit.snapshot(),reset:()=>playLimit.reset()}})
-const family=familyPanel(playLimit,{onGm:()=>gm.requestAccess()})
+let onboardingCloseResolve=null
+const starSettings=createStarBankSettings({
+  getState:()=>s,
+  commit:()=>commit(),
+  notify:text=>{if(!opening)message(text,'check',2200)},
+  onClose:()=>{const resolve=onboardingCloseResolve;onboardingCloseResolve=null;resolve?.()}
+})
+const family=familyPanel(playLimit,{
+  onGm:()=>gm.requestAccess(),
+  onStarSettings:()=>starSettings.open('tasks'),
+  onStarExchange:()=>openRestExchange()
+})
 const playClock=createPlayClock()
+const taskLockKey='paw.public.taskLock.v1'
+let taskLock=null,onboardingBusy=false
+ensureStarBankDay()
 
 function applyProfile(){
   setAvatar(s.profile)
@@ -90,7 +124,297 @@ function syncLimit(state){
     }
   }
   family.update(state)
-  playClock.update(state, !opening)
+  playClock.update(state, !opening && !state.paused)
+}
+
+function ensureStarBankDay(){
+  if(!s.starBank)return false
+  try{
+    const result=ensureDay(s.starBank,today())
+    if(result?.ok&&result.generated)save()
+    return !!result?.ok
+  }catch(error){
+    console.error(error)
+    return false
+  }
+}
+
+function rollStarBankDay(){
+  const day=today()
+  if(s.starBank?.daily?.date!==day){
+    const generated=ensureStarBankDay()
+    if(generated)redraw()
+    if(page==='starTasks')show('starTasks','',false)
+    else if(page==='starBank')show('starBank',sub,false)
+  }
+  if(taskLock&&(taskLock.day!==day||!taskLockIsValid())){
+    clearTaskLock()
+    if(page==='taskLock'){
+      show()
+      message('新的一天开始啦！','star',2300)
+    }
+  }
+}
+
+function taskInToday(taskId){
+  return s.starBank?.daily?.tasks?.find(task=>task.id===taskId)||null
+}
+
+function readStoredTaskLock(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(taskLockKey)||'null')
+    if(!raw||raw.day!==today()||typeof raw.taskId!=='string')return null
+    const task=taskInToday(raw.taskId)
+    return task&&!task.done?{day:raw.day,taskId:raw.taskId}:null
+  }catch{return null}
+}
+
+function storeTaskLock(taskId){
+  taskLock={day:today(),taskId}
+  try{localStorage.setItem(taskLockKey,JSON.stringify(taskLock))}catch{}
+}
+
+function clearTaskLock(){
+  taskLock=null
+  try{localStorage.removeItem(taskLockKey)}catch{}
+  playLimit.release('task')
+}
+
+function taskLockIsValid(){
+  if(!taskLock||taskLock.day!==today())return false
+  const task=taskInToday(taskLock.taskId)
+  return !!task&&!task.done
+}
+
+function promptPinSetup(){
+  message('请先让家长设置家长密码，再回来确认。','lock',3200)
+  family.open()
+}
+
+function startStarTask(taskId){
+  const task=taskInToday(taskId)
+  if(!task||task.done){
+    message('这个任务已经完成啦，换一个试试吧','star',2200)
+    show('starTasks','',false)
+    return
+  }
+  if(taskLock)return
+  storeTaskLock(taskId)
+  playLimit.hold('task')
+  show('taskLock',taskId)
+}
+
+function cancelTaskLockFlow(){
+  if(!taskLock||page!=='taskLock')return
+  clearTaskLock()
+  show('starTasks')
+  message('任务先放一放，休息好了再来吧','star',1900)
+}
+
+async function finishStarTaskFlow(taskId){
+  ensureStarBankDay()
+  const task=taskInToday(taskId)
+  if(!task){
+    show('starTasks','',false)
+    return
+  }
+  if(task.done){
+    message('这个任务已经完成啦','check',1900)
+    show(page==='taskLock'?'starTasks':page,page==='taskLock'?'':sub,false)
+    return
+  }
+  const wasLock=page==='taskLock'&&taskLock?.taskId===taskId
+  const returnPage=page,returnSub=sub
+  const auth=await askParentPin(playLimit,{
+    title:'确认任务完成',
+    line:'请家长确认：小朋友已经完成了「'+task.name+'」吗？确认后奖励 '+task.reward+' 颗星光。',
+    confirmLabel:'确认完成'
+  })
+  if(!auth.ok){
+    if(auth.needsPinSetup)promptPinSetup()
+    return
+  }
+  const result=completeTask(s.starBank,taskId,{date:today(),now:Date.now()})
+  if(!result.ok){
+    message(result.error||'暂时不能确认这个任务','lock',2700)
+    return
+  }
+  if(taskLock?.taskId===taskId)clearTaskLock()
+  commit()
+  if(wasLock)show('starTasks')
+  else if(returnPage==='starBank')show('starBank',returnSub,false)
+  else show('starTasks','',false)
+  play('starEarn')
+  burst('star',8)
+  message('任务完成！星光 +'+result.reward,'star',2400,'任务完成啦，星光 +'+result.reward+'！')
+}
+
+async function confirmAchievementFlow(achievementId){
+  ensureStarBankDay()
+  const achievement=listAchievements(s.starBank,'all').find(item=>item.id===achievementId)
+  if(!achievement)return
+  if(!achievement.enabled){
+    message('这个成就已经停用啦','lock',2100)
+    return
+  }
+  if(achievement.completed&&!achievement.repeatable){
+    message('这个成就已经完成啦','check',1900)
+    return
+  }
+  const isStreak=achievement.type==='streak'
+  const auth=await askParentPin(playLimit,{
+    title:'确认星光成就',
+    line:'请家长确认「'+achievement.name+'」'+(isStreak?'今天的连续确认':'完成了一次')+'。',
+    confirmLabel:'确认一次'
+  })
+  if(!auth.ok){
+    if(auth.needsPinSetup)promptPinSetup()
+    return
+  }
+  const result=confirmAchievement(s.starBank,achievementId,{date:today(),now:Date.now()})
+  if(!result.ok){
+    message(result.error||'暂时不能确认这个成就','lock',2700)
+    return
+  }
+  commit()
+  if(page==='starBank')show('starBank',sub,false)
+  if(result.rewarded){
+    play('starEarn')
+    burst('star',10)
+    message('成就达成！星光 +'+result.reward,'star',2500,'成就达成啦，星光 +'+result.reward+'！')
+  }else{
+    play('collect')
+    const progress=result.progress||0, target=result.target||1
+    message(isStreak?'连续 '+progress+' / '+target+' 天':'已记录进度 '+progress+' / '+target,'star',2200)
+  }
+}
+
+function openOnboardingBankSettings(){
+  return new Promise(resolve=>{
+    onboardingCloseResolve=resolve
+    const opened=starSettings.open('tasks')
+    if(!opened){
+      onboardingCloseResolve=null
+      resolve()
+    }
+  })
+}
+
+function startOnboardingFlow(){
+  if(onboardingBusy)return
+  onboardingBusy=true
+  try{localStorage.setItem(onboardingKey,'progress')}catch{}
+  hush()
+  runOnboarding({
+    getState:()=>s,
+    playLimit,
+    commit:()=>commit(),
+    onProfile(profile){
+      s.profile=normalizeProfile(profile)
+      applyProfile()
+      save()
+      redraw()
+    },
+    openBankSettings:openOnboardingBankSettings,
+    onComplete(){
+      try{localStorage.setItem(onboardingKey,'done')}catch{}
+      onboardingRequired=false
+      onboardingBusy=false
+      enterIsland()
+      if(opening)syncLimit(playLimit.snapshot())
+    }
+  }).catch(error=>{
+    console.error(error)
+    onboardingBusy=false
+    message('新手引导没有完成，请再试一次','lock',3000)
+  })
+}
+
+async function redeemStarTime(minutes,{quiet=false}={}){
+  let result
+  try{
+    result=await playLimit.redeemBonus(minutes,{
+      charge:amount=>redeemStars(s.starBank,amount,{date:today(),now:Date.now()}),
+      refund:chargeResult=>rollbackRedeem(s.starBank,chargeResult?.entry)
+    })
+  }catch(error){
+    console.error(error)
+    result={ok:false,error:'兑换没有成功，请稍后再试。'}
+  }
+  if(!result?.ok){
+    return {ok:false,error:result?.chargeResult?.error||result?.error||'兑换没有成功，请稍后再试。',raw:result}
+  }
+  commit()
+  play('starEarn')
+  burst('star',10)
+  if(page==='starBank')show('starBank',sub,false)
+  else if(page==='starTasks')show('starTasks','',false)
+  if(!quiet)message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2700,'兑换成功，今天增加 '+minutes+' 分钟游玩时间。')
+  return {ok:true,...result}
+}
+
+function openRestExchange(){
+  if(document.querySelector('dialog.star-exchange-dialog[open]'))return
+  const dialog=document.createElement('dialog')
+  dialog.className='family-dialog star-exchange-dialog'
+  dialog.setAttribute('aria-labelledby','star-exchange-title')
+  const close=()=>{
+    try{if(dialog.open)dialog.close()}catch{}
+    dialog.remove()
+  }
+  const render=(messageText='',isError=false)=>{
+    const state=playLimit.snapshot()
+    const balance=Math.max(0,Number(s.starBank?.balance)||0)
+    const reason=state.redeemReason
+    const reasonText=reason==='already_redeemed'?'今天已经兑换过星光时间啦，明天再来吧。'
+      :reason==='cutoff'?'已经过了今天的截止时间，不能再兑换了。'
+      :reason==='parent_paused'?'家长已经暂停了游戏，今天不能兑换。'
+      :reason==='storage'?'暂时读不到家长设置，请让家长检查一下。'
+      :balance<5?'还需要至少 5 颗星光才能兑换哦。'
+      :'今天还可以兑换 1 次，兑换后会立即增加今天的游玩时间。'
+    const options=REDEEM_OPTIONS.map(minutes=>{
+      const affordable=balance>=minutes
+      const enabled=state.canRedeem===true&&affordable
+      return '<button type="button" class="star-exchange-option" data-minutes="'+minutes+'"'+(enabled?'':' disabled')+'>'+
+        '<span class="star-exchange-min"><b>'+minutes+'</b> 分钟</span>'+
+        '<span class="star-exchange-cost">'+i('star')+minutes+' 星光</span>'+
+        '<span class="star-exchange-state">'+(!affordable?'还差 '+(minutes-balance)+' 颗':state.canRedeem===true?'可以兑换':reason==='already_redeemed'?'今天已兑':'暂不可兑')+'</span>'+
+      '</button>'
+    }).join('')
+    dialog.innerHTML=
+      '<section class="star-exchange">'+
+        '<header><h2 id="star-exchange-title">'+i('star')+'用星光兑换时间</h2>'+
+          '<button type="button" class="star-exchange-close" aria-label="关闭兑换窗口">'+i('close')+'</button></header>'+
+        '<p class="star-exchange-intro">用今天攒下的星光，换一点继续玩小岛的时间吧。</p>'+
+        '<div class="star-exchange-wallet"><span>我的星光</span><b>'+balance+'</b><small>颗</small></div>'+
+        '<p class="star-exchange-msg'+(isError?' error':'')+'" role="'+(isError?'alert':'status')+'">'+(messageText||reasonText)+'</p>'+
+        '<div class="star-exchange-options" role="group" aria-label="兑换游玩时间">'+options+'</div>'+
+        '<p class="star-exchange-note">1 颗星光 = 1 分钟游玩时间 · 每天只能兑换 1 次 · 兑换后不能撤销</p>'+
+        '<button type="button" class="star-exchange-later">先不兑换</button>'+
+      '</section>'
+    dialog.querySelector('.star-exchange-close').onclick=close
+    dialog.querySelector('.star-exchange-later').onclick=close
+    for(const btn of dialog.querySelectorAll('.star-exchange-option')){
+      btn.onclick=async()=>{
+        if(btn.disabled)return
+        const minutes=Number(btn.dataset.minutes)
+        for(const b of dialog.querySelectorAll('.star-exchange-option'))b.disabled=true
+        const result=await redeemStarTime(minutes,{quiet:true})
+        if(result.ok){
+          close()
+          message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2800,'兑换成功，今天增加 '+minutes+' 分钟游玩时间。')
+        }else{
+          render(result.error||'兑换没有成功，请稍后再试。',true)
+        }
+      }
+    }
+  }
+  dialog.addEventListener('cancel',ev=>{ev.preventDefault();close()})
+  dialog.addEventListener('click',ev=>{if(ev.target===dialog)close()})
+  document.body.append(dialog)
+  render()
+  dialog.showModal()
+  dialog.querySelector('.star-exchange-option:not([disabled])')?.focus()
 }
 
 function customize(first=false){
@@ -121,7 +445,7 @@ function enterIsland(){
   heartCue=makeHeartCue(performance.now())
   opening=false
   welcome.remove()
-  playClock.update(limitState, true)
+  playClock.update(limitState, !limitState.paused)
   configureAudio(s)
   world.enter()
   show()
@@ -260,6 +584,25 @@ function show(pageName='',section='',speak=true){
       message('返航啦！','ship',2400,'欢迎回来，小船长！')
     })
     say('出发啦！')
+    return
+  }
+  if(page==='bank'){
+    dialog.innerHTML='';world.showPet(null)
+    game.dataset.mode='home'
+    action.innerHTML=bankView()
+    read='欢迎来到星光银行！点猫头鹰、任务木牌或成就墙看看吧。'
+    if(speak&&current!=='bank')say(read)
+    return
+  }
+  if(['starTasks','taskLock','starBank'].includes(page)){
+    const detail=page==='starTasks'?starTasksView(s)
+      :page==='taskLock'?starTaskLockView(s,sub)
+      :starBankView(s,normalizeStarBankSection(sub),playLimit.snapshot(),today())
+    dialog.innerHTML=detail.html
+    action.innerHTML=''
+    game.dataset.mode='dialog'
+    read=detail.read
+    if(speak)say(read)
     return
   }
   if(page==='library'){
@@ -402,7 +745,7 @@ let playingWith='',toyRead='',sleeping=false,lastMood=''
 const gestures=petTouch(patPet,openToys)
 function available(id){
   return (page==='home'||page==='pets')?s.residents.includes(id)
-    :['','store','library','far'].includes(page)&&s.active===id&&canGoOut(companion())
+    :['','store','library','bank','far'].includes(page)&&s.active===id&&canGoOut(companion())
 }
 function touchPet(id,e){
   if(!available(id)||opening||world.playing||playingWith||askBox.open||sleeping)return
@@ -769,6 +1112,15 @@ function run(value,confirmed=false){
   if(value==='customize'&&page==='settings'){customize();return}
   if(!world||world.playing||sleeping)return
   const [act,k]=value.split(':')
+  if(page==='taskLock'){
+    if(act==='taskCancel'||value==='exit'){
+      if(confirmed){cancelTaskLockFlow();return}
+      toast.classList.remove('show')
+      askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true))
+      return
+    }
+    if(act!=='taskFinish')return
+  }
   const before=page
   updateLight()
   if(page!==before)return
@@ -787,8 +1139,17 @@ function run(value,confirmed=false){
     if(act!=='enter'||!welcome.classList.contains('ready'))return
     syncLimit(playLimit.snapshot())
     if(locked)return
-    if(s.profile)enterIsland()
-    else customize(true)
+    if(onboardingRequired||!s.profile){startOnboardingFlow();return}
+    if(taskLock){
+      if(taskLockIsValid()){
+        playLimit.hold('task')
+        enterIsland()
+        if(!opening)show('taskLock',taskLock.taskId)
+        return
+      }
+      clearTaskLock()
+    }
+    enterIsland()
     return
   }
   if(act==='trick'||act==='care'){touchPet(k||s.active);return}
@@ -837,8 +1198,37 @@ function run(value,confirmed=false){
   if(['pets','home','kitchen','friends'].includes(act)&&room!=='home'){guideDoor('home');return}
   if(act==='shop'&&(room!=='store'||!['shop','offer'].includes(page))){guideDoor('store',k);return}
   switch(act){
+    case 'starTasks':
+      ensureStarBankDay()
+      show('starTasks')
+      break
+    case 'taskStart':
+      startStarTask(k)
+      break
+    case 'taskFinish':
+      finishStarTaskFlow(k)
+      break
+    case 'starBank':{
+      ensureStarBankDay()
+      if(k==='owl'){
+        world.wakeOwl?.()
+        play('owl')
+        show('starBank','tasks')
+      }else if(k==='achievements'){
+        show('starBank','ach-all')
+      }else{
+        show('starBank',normalizeStarBankSection(k))
+      }
+      break
+    }
+    case 'starAchieve':
+      confirmAchievementFlow(k)
+      break
+    case 'starRedeem':
+      redeemStarTime(Number(k))
+      break
     case 'door':
-      if(!page&&['home','store','library'].includes(k)){
+      if(!page&&['home','store','library','bank'].includes(k)){
         room=k;show(room);play('open')
       }
       break
@@ -1165,6 +1555,7 @@ function updatePot(now){
 function tick(){
   if(locked)return
   const now=Date.now()
+  rollStarBankDay()
   updateLight()
   checkMoods()
   if(!opening&&loaded&&(s.daily.date!==today()||!s.daily.login)){
@@ -1197,6 +1588,8 @@ function wakeAudio(ev){
 }
 function start(){
   game.dataset.mode='intro'
+  taskLock=onboardingRequired?null:readStoredTaskLock()
+  if(onboardingRequired){try{localStorage.removeItem(taskLockKey)}catch{}}
   welcome.innerHTML=titleScreen(s.profile)
   welcome.classList.toggle('quiet',!s.sound)
   const onReady=()=>welcome.classList.add('ready')
@@ -1245,6 +1638,12 @@ function start(){
     else if(e.key==='Enter'&&page==='rename')run('saveName')
   })
   window.addEventListener('resize',()=>{if(page==='ocean')alignOcean(action,oceanSpots(innerWidth,innerHeight))})
+  if(taskLock&&taskLockIsValid()&&!onboardingRequired&&s.profile&&!playLimit.snapshot().locked){
+    playLimit.hold('task')
+    enterIsland()
+    if(opening)playLimit.release('task')
+    else show('taskLock',taskLock.taskId)
+  }
   setInterval(tick,520)
   requestAnimationFrame(()=>requestAnimationFrame(()=>$('#splash').remove()))
 }

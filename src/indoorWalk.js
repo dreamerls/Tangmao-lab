@@ -25,6 +25,12 @@ const plans={
     [-5.89,-.79,-1.39,-.29],                  // below the window seat
     [-3.31,-2.1,3.08,4.46],
     [2.02,3.27,3.05,4.46],[2.08,6.21,3.88,4.36] // foot of the spiral stairs
+  ],
+  bank:[
+    [-2.5,2.9,1.55,4.05],                       // central aisle from the door
+    [-5.65,5.85,1.55,3.95],                     // lane in front of the curved counter
+    [-5.65,-1.35,-1.85,3.95],                   // left wing: task board
+    [3.55,5.85,-1.9,3.95]                       // right wing: achievement wall
   ]
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

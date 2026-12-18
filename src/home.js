@@ -9,7 +9,9 @@ import {playerRig,createPet} from './characters.js'
 import {homeLimit,playerRank,hungry,canGoOut,moodValue} from './game.js'
 import {i,button,big,ib} from './views.js'
 import {createIndoorWalk,floorPoint,roomTilt} from './indoorWalk.js'
+import {buildStarBankInterior, bankSpots, bankView} from './starBankInterior.js'
 import './home.css'
+export {bankView}
 
 const cos=Math.cos(roomTilt),sin=Math.sin(roomTilt)
 const fixtures={
@@ -74,17 +76,18 @@ export function libraryView(s){
 // The cottage and the island use one WebGL context. Only the visible scene
 // is drawn. Each resident has independent animation phase and outfit.
 export function makeHome(lights,disposeModel,room='home'){
-  const store=room==='store',library=room==='library'
+  const store=room==='store',library=room==='library',bank=room==='bank'
   const scene=new T.Scene(),cam=new T.OrthographicCamera(-9,9,6,-6,.1,80)
   const sunlight=lights(scene,true)
   const sky=scene.children.find(light=>light.isHemisphereLight)
   const lamp=new T.PointLight(0xffbe63,0,13,1.34)
   lamp.position.set(-3.58,2.43,-3.03)
+  if(bank)lamp.position.set(.35,3.6,.75)
   scene.add(lamp)
   scene.background=new T.Color(0xf5c692)
-  const setNight=store||library?null:buildCottage(scene)
-  const tick=store?buildStore(scene):library?buildLibrary(scene):null
-  const [gx,gz]=store?guestSpot:library?librarySpots.girl:girlSpot
+  const setNight=store||library||bank?null:buildCottage(scene)
+  const tick=store?buildStore(scene):library?buildLibrary(scene):bank?buildStarBankInterior(scene):null
+  const [gx,gz]=store?guestSpot:library?librarySpots.girl:bank?bankSpots.girl:girlSpot
   const motion=createIndoorWalk(room,[gx,gz])
   const elf=library?createElf():null
   let helloAt=-Infinity
@@ -108,20 +111,21 @@ export function makeHome(lights,disposeModel,room='home'){
   scene.add(marker)
   const companions=new Map()
   let cheerUntil=-1,now=0,width=0,height=0,homeUI=null
-  let portalOpen=false
+  let portalOpen=false,nightNow=false
   function sync(s,night){
     portalOpen=library&&s.mushroom.invitation&&playerRank(s).level>=20
     night=night&&!store&&!library
+    nightNow=night
     setNight?.(night,s.bag)
-    const ids=store||library?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
-    motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:petSpots)
+    const ids=store||library||bank?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
+    motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:bank?[bankSpots.pet]:petSpots)
     homeUI=null
     sunlight.intensity=night?.58:2.176
     sunlight.color.set(night?0xb2ceff:0xfff0d1)
     sky.intensity=night?.69:1.516
     sky.color.set(night?0x809dfc:0xfffbf5)
     lamp.intensity=night?6:0
-    scene.background.set(library?0xb7d989:night?0x454466:0xf5c692)
+    scene.background.set(library?0xb7d989:bank?(night?0x453f66:0xffecc2):night?0x454466:0xf5c692)
     if(library)helloAt=-Infinity
     for(const [id,model] of companions){
       if(!ids.includes(id)||model.outfit!==s.friends[id].outfit){
@@ -202,7 +206,7 @@ export function makeHome(lights,disposeModel,room='home'){
       cam.updateProjectionMatrix()
     }
     const happy=t<cheerUntil
-    tick?.(t,happy,portalOpen)
+    tick?.(t,happy,portalOpen,nightNow)
     if(elf){
       const age=(t-helloAt)/3
       elf.rotation.y=-.11+.08*Math.sin(t*1.2)
@@ -222,5 +226,5 @@ export function makeHome(lights,disposeModel,room='home'){
     if(room==='home')updateTags()
     renderer.render(scene,cam)
   }
-  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5}}
+  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5},wakeOwl(){if(bank)tick?.wakeOwl?.()}}
 }

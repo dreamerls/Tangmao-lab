@@ -23,6 +23,7 @@
 | 昵称与标题 | [profile.js](./src/profile.js)、[title.js](./src/title.js) |
 | 角色外观与模型 | [avatar.js](./src/avatar.js)、[avatarEditor.js](./src/avatarEditor.js)、[characters.js](./src/characters.js) |
 | 家长设置与每日计时 | [parents.js](./src/parents.js)、[playLimit.js](./src/playLimit.js) |
+| 星光银行与新手引导 | [starBank.js](./src/starBank.js)、[starBankView.js](./src/starBankView.js)、[onboarding.js](./src/onboarding.js) |
 | 图标与应用清单 | [public 目录](./public/) |
 
 ## 项目文档

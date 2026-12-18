@@ -31,6 +31,7 @@ import {buildPool} from './pool.js'
 import {places,mathChest,pathTo,walkable,region} from './journey.js'
 import {makeHome} from './home.js'
 import {makeIntro} from './intro.js'
+import {buildStarBank} from './starBankScene.js'
 const clamp=T.MathUtils.clamp
 const deg=.634
 const targets=[
@@ -135,6 +136,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     inside.sync(state,night)
   }
   const clock=island(scene)
+  const starBank=buildStarBank(scene)
   const tracks=buildFootprints(scene)
   const fountain=buildFountain(scene,...spring),trail=makeTrail(scene)
   let wishing=null
@@ -603,6 +605,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     if(ocean){ocean.draw(renderer,elapsed,W,H,depth);return}
     if(inside){inside.draw(renderer,elapsed,W,H);return}
     lighting(dt)
+    starBank.update(elapsed,dark)
     tracks.update(t*.001,!digging&&!swimming&&!fishing&&!atlas&&!sailing)
     coast(elapsed)
     if(digging)digging.since+=dt
@@ -686,6 +689,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
       if(area==='mist'){cx=pos.x-.5;cz=pos.z-2.3}
       if(area==='shipyard'){cx=pos.x-1.04;cz=pos.z-2.35}
       if(area==='beach'){cx=pos.x+1.17;cz=pos.z+.67}
+      if(area==='bank'){cx=pos.x+.55;cz=pos.z-2.62}
       if(area==='pool')cz=pos.z-3.92
       if(area==='cove'){cx=pos.x-.53;cz=pos.z-2.08}
       if(area==='harbor')cz=pos.z-1.34
@@ -720,6 +724,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   }
   requestAnimationFrame(frame)
   return {refreshPlayer,setPaused,setNight,setPet,setHome,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
+    wakeOwl:()=>inside?.wakeOwl?.(),
     startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,
     startFar,stopFar,walkFar:(x,y)=>far?.walk(x,y),seekStar:()=>far?.findStar(),openBridge:open=>{bridgeOpen=open},
     setTrail(k){trail.stage(k,elapsed)},
@@ -730,4 +735,3 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     cancelMove(){stopTrick();if(!play)move=null},
     get playing(){return !!play||!!wishing}}
 }
-

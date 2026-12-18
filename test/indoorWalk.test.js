@@ -4,11 +4,13 @@ import {indoorFloor,indoorPath,createIndoorWalk,floorPoint,roomTilt} from '../sr
 import {girlSpot,petSpots} from '../src/cottage.js'
 import {guestSpot,palSpot} from '../src/petstore.js'
 import {librarySpots} from '../src/library.js'
+import {bankSpots} from '../src/starBankInterior.js'
 
 const rooms=[
   ['home',girlSpot,petSpots,[-2.38,-1.7],[4.66,-2.3]],
   ['store',guestSpot,[palSpot],[-5.22,-1.25],[5.22,-1.25]],
-  ['library',librarySpots.girl,[librarySpots.pet],[-5,-1.22],[5.5,4.05]]
+  ['library',librarySpots.girl,[librarySpots.pet],[-5,-1.22],[5.5,4.05]],
+  ['bank',bankSpots.girl,[bankSpots.pet],bankSpots.left,bankSpots.right]
 ]
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 function seeded(){
@@ -32,9 +34,48 @@ test('floor excludes solid furniture, the cashier, the elf, stairs and walls',()
   for(const [room,points] of Object.entries({
     home:[[-5.76,-2.7],[-3,-3.81],[.93,-1.8],[-.69,-1.73],[-5.8,1.9],[5,-4],[6.7,.62],[5.83,3.07],[3.9,2.55]],
     store:[[0,-.47],[0,-1.8],[5.53,1.72],[-5.53,1.72],[5.4,-3.82]],
-    library:[[-5,1.67],[-4.55,3.5],[-2.7,-3.45],librarySpots.elf,[5.13,1.14],[3.1,1.52]]
+    library:[[-5,1.67],[-4.55,3.5],[-2.7,-3.45],librarySpots.elf,[5.13,1.14],[3.1,1.52]],
+    bank:[[1.25,.5],[1.25,-.42],bankSpots.tasks,bankSpots.achievements,bankSpots.piggy,[0,4.5],[2,.5],[-4.9,-2.2]]
   })){
     for(const point of [...points,[0,5],[0,-5],[8,0],[-8,0]])assert.equal(indoorFloor(room,...point),false)
+  }
+})
+
+test('the star bank room keeps the central aisle and both wings open',()=>{
+  for(const p of [bankSpots.girl,bankSpots.pet,bankSpots.left,bankSpots.right,[.15,2.5],[.15,1.8],[-3.3,-1.2],[4.4,-1.2],[0,3]]){
+    assert.ok(indoorFloor('bank',...p),'walkable bank point '+p)
+  }
+  // The curved counter, owl, task board, medal wall and jar shelf are solid.
+  for(const p of [[1.25,.4],[1.25,-.42],bankSpots.tasks,bankSpots.achievements,bankSpots.piggy,[3.3,.4],[.2,-1.6],[-5.8,3.4],[6.2,.4]]){
+    assert.equal(indoorFloor('bank',...p),false,'solid bank point '+p)
+  }
+  for(const from of [bankSpots.girl,[.15,2.2],[-3.35,2.55],[4.25,2.6]]){
+    for(const to of [[.15,1.8],bankSpots.left,bankSpots.right,bankSpots.girl]){
+      const path=indoorPath('bank',{x:from[0],z:from[1]},{x:to[0],z:to[1]})
+      assert.ok(path.length,'no bank route from '+from+' to '+to)
+      let a={x:from[0],z:from[1]}
+      for(const b of path){
+        for(let k=0;k<50;k++)assert.ok(indoorFloor('bank',a.x+(b.x-a.x)*k/50,a.z+(b.z-a.z)*k/50),'route stays on the bank floor')
+        a=b
+      }
+      assert.deepEqual([a.x,a.z],to)
+    }
+  }
+})
+
+test('the companion follows through the bank and settles beside the girl',()=>{
+  const sim=createIndoorWalk('bank',bankSpots.girl,seeded())
+  sim.sync(['dog'],[bankSpots.pet])
+  const pet=sim.pets.get('dog')
+  for(const goal of [bankSpots.left,bankSpots.right,bankSpots.girl]){
+    assert.ok(sim.walk(...goal))
+    for(let i=0;i<200;i++){
+      sim.update(.04)
+      assert.ok(indoorFloor('bank',sim.girl.x,sim.girl.z))
+      assert.ok(indoorFloor('bank',pet.x,pet.z))
+    }
+    assert.equal(pet.moving,false)
+    assert.ok(distance(sim.girl,pet)>1.05&&distance(sim.girl,pet)<2.2,'pet rests by the girl at '+goal)
   }
 })
 

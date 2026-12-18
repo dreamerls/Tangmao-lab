@@ -3,7 +3,7 @@
 > 需求状态：已确认（2026-12-17，经 4 轮需求确认）
 > 方案状态：已确认（2026-12-17）
 > 美术与选址：已确认（2026-12-18）
-> 实施状态：尚未开始（等待用户明确发起）
+> 实施状态：已实现（2026-12-18，`star-bank` 分支，未合并）；自动化测试通过，浏览器手动验收与真机验收见 `docs/08`，实施备注见第 7 节
 > 风险等级：L3（新增子系统、计时与家长控制、首次新手引导、3D 室内场景、主存档格式变化）
 > 适用范围：`main` 网页版；功能稳定后同步到 `harmony-pad` 并构建 HAP 做真机验收
 > 关联文档：`docs/09-需求与变更模板.md`、`docs/11-AI协作规范.md`、`docs/03-视觉风格约束.md`、`docs/04-数值文档.md`、`docs/06-数据与存档结构.md`、`docs/08-测试与验收.md`
@@ -374,4 +374,18 @@ s.starBank = {
 - [ ] 星光相关数据随主存档导出/导入；旧存档通过校验；星光不改变金币/经验/其他存档不变量。
 - [ ] `npm test` 全量通过（现基线 352 项 + 新增测试）；`npm run build`、`npm run build:site` 成功；390×844/1280×800 与 HarmonyOS 真机验收通过；文档同步。
 
-> 需求、方案、美术与选址均已确认；截至 2026-12-18 尚未开始实施。开始前以用户明确的实施指令为准；当前阶段只更新需求文档，不改游戏代码。
+> 需求、方案、美术与选址均已确认；已按确认方案在 `star-bank` 分支实现（2026-12-18），可确认的规则未改动，实现事实与细化见第 7 节。
+
+## 7. 实施备注（2026-12-18，`star-bank` 分支）
+
+> 本节只记录已实现事实、对方案的细化与最终确认值，**不更改**第 3–6 节的已确认决策。
+
+- **流水双重上限（最终确认）**：`LEDGER_LIMIT = 500` 条 **且** `LEDGER_BYTE_LIMIT = 60000`（`ledger` 数组 JSON 的 UTF-8 字节数）。追加流水时超过任一上限就从最旧记录丢弃，因此实际保留条数可能少于 500 条（普通 1 星 GM 流水约 300–500 条；长备注时更少），目的是让完整主存档仍能通过现有 **80,000 字节**导入限制。旧存档校验只拒绝超过 500 条，不因超过字节预算拒收；只在追加新流水时裁剪。
+- **实际新增模块**：`src/starBank.js`（规则/状态/校验）、`src/starBankDefaults.js`（默认池，`DEFAULTS_VERSION = 1`）、`src/starBankView.js`（任务弹窗/锁定页/银行面板）、`src/starBankSettings.js` + `starBankSettings.css`（家长后台“星光银行设置”，任务池/成就配置/流水三页签）、`src/starBankScene.js`（星光台地与银行外观）、`src/starBankInterior.js`（第四室内房间、猫头鹰与三处点击点）、`src/starBank.css`、`src/starExchange.css`（休息页兑换弹窗）、`src/onboarding.js` + `onboarding.css`（首次引导）、`src/parentPin.js`（可复用家长口令弹窗）。
+- **计时（`playLimit.js`）**：新增 `cutoff`（本地分钟 `0–1439` 或 `null` 不限制；旧家庭设置缺失该字段按 `null` 迁移；`configure({pin,limit,newPin,cutoff})` 传入）、`bonusMs` / `redeemedToday`（写入 `paw.public.minutes.v1`，旧 `{day,ranges}` 兼容）、`hold(reason='task')` / `release()` / `clearHolds()`、`redeemStatus()`、`addBonus(minutes)`、`redeemBonus(minutes,{charge,refund})`。`snapshot()` 增补 `cutoff/effectiveLimitMs/budgetRemainingMs/lockedReason/paused/holds/redeemedToday/canRedeem/redeemReason/cutoffRemainingMs` 等字段。锁定优先级为：存储异常 > 家长暂停（`limit=0`）> 截止 > 时长用完。
+- **本地键**：`paw.public.taskLock.v1` 存 `{day, taskId}`（当天有效；刷新可恢复；跨天、任务完成、取消或新手引导未完成时清除）；`paw.public.onboarding.v1` 存 `'progress'` / `'done'`（已有可载入旧存档且没有该键时自动记为 `done`；引导开始写 `progress`，完成写 `done`）。
+- **默认池**：任务 **18** 个、成就 **7** 个，`fixedTaskIds = []`（默认不指定固定任务）；普通成就目标为 1 时 `type='single'`、目标 >1 时 `type='progress'`；原 auto 连续 3/7 天成就改为 `streak`（`target` 3/7，由家长每天手动确认）。默认任务奖励 2–5 星；默认成就星级 2–3、目标 1/3/7、奖励 5/10/15/30 星；第三方 IP 仅保留文字。
+- **地点与动作**：`journey.js#places.bank`（`land: [20.55, 3.12]`、`icon: 'bank'`、地图点 `[22.3, 5.1, 0.6]`）；`region` 在星光台地（`onPad`）返回 `'bank'`；新增 `door:bank`（主岛门/区域按钮）、`go:bank`（地图）、`starBank:owl|tasks|achievements`、`outside`；银行为 `room='bank'` 的第四个室内房间；`closedForNight('bank')` 为空（夜间正常开放）。台地 `starPad = {x:21.8,z:.6,w:9.0,d:6.6,r:1.6}`、银行 `starBank = {x:21.0,z:.9,w:4.2,d:3.0,front:2.4}`、`starPadTop = .02`；短径 `starPath` 从东环路 `(11.95, 2.85)` 到前院 `(20.2, 2.86)`。按 `test/journey.test.js` 口径，当前实际净距约：菜园 4.36、东环路 2.99、前院纵深 1.50、东侧岸线 3.2（测试断言菜园 ≥3.6、东环路 2.85–3.35、前院 1.50、岸线 3.2）。
+- **图标/动效/声音**：`icons.js` 新增 `bank`、`owl` 图标与 `starry` 调色板（`a79cf0/6d64cd/403a8a`）；`sound.js#play` 新增 `starEarn`（三音上行）与 `owl`（两段合成轻“咕咕”）；无新音乐场景（`setMusicScene('bank')` 因未注册被忽略，银行内沿用主岛音乐）。星光入账使用既有 `burst('star', 8/10)` 粒子（`#sparkles` 的 `burst` 动画）与 `starEarn`；`prefers-reduced-motion` 全局降级并在各新 CSS 中补充。
+- **主岛入口**：`views.js#hud` 的 `.controls` 中新增星形圆按钮 + `n/3` 角标，`aria-label="今日星光任务，已完成 n / 3"`，不是文字按钮；没有常驻任务条。
+- **测试**：`npm test` 当前 **488 项全部通过、34 个测试文件**（以实际 `npm test` 为准）。新增 `test/starBank.test.js`、`test/starBankScene.test.js`、`test/starBankSettings.test.js`、`test/starBankView.test.js`、`test/starBankHud.test.js`，并扩充 `test/playLimit.test.js`、`test/game.test.js`、`test/journey.test.js`、`test/indoorWalk.test.js`。浏览器手动验收与 HarmonyOS 真机验收按 `docs/08` 清单执行（本文档同步只核对源码与 `npm test`，未代替验收人勾选）。

@@ -23,7 +23,7 @@
 
 ```sh
 npm ci
-npm test        # 当前 352 项全部通过
+npm test        # 当前 488 项全部通过
 npm run dev     # http://127.0.0.1:5173/；GM 入口在「家长」后台
 ```
 

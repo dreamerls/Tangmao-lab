@@ -21,6 +21,7 @@ export function floatingControls(s){
     button('door:home','<span>'+i('house')+'点门</span>','front-door','小屋的门')+
     button('door:store','<span>'+i('shop')+'点门</span>','front-door','宠物商店的门')+
     button('door:library','<span>'+i('book')+'图书馆</span>','front-door green-door','树屋图书馆的门')+
+    button('door:bank','<span>'+i('bank')+'星光银行</span>','front-door','星光银行的门')+
     '<button type="button" data-act="elf" class="roaming-elf" aria-label="和绿树叶打招呼" hidden><span>绿树叶</span></button>'+plants+
     '<div class="region-actions"></div>'
 }
@@ -33,6 +34,7 @@ function nearby(area,s,night){
   if(area==='harbor')items=hereButton('fishing','fish','钓鱼')
   if(!night&&area==='cove')items=hereButton('mermaid','mermaid','海底世界')
   if(area==='beach')items=hereButton('dig','shovel','挖蛤蜊')+hereButton('basket','basket','食材篮')
+  if(area==='bank')items=hereButton('door:bank','bank','进入星光银行')
   if(area==='mist')items=playerRank(s).level>=30?hereButton('mist','islands','岛外世界'):hereButton('mist','lock','雾桥')
   return items
 }
@@ -70,13 +72,13 @@ export function alignLand(host,pos,s,walking,night=false){
 // Only the visible door frames accept entry. Their centres are local to
 // the rotated storefronts. Both the hit area and cue follow camera zoom.
 const doors=[[-4.56,-3.08,.19,1.16,1.39,1.44,1.90],[4.73,-3.03,-.18,1.21,1.436,1.58,1.99],
-  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86]]
+  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86],[21.0,.9,0,1.22,1.58,1.62,2.24]]
 export function alignDoors(nodes,project,destination){
   const scale=project(1,0,0)[0]-project(0,0,0)[0]
   for(const [j,[x,z,angle,y,depth,w,h]] of doors.entries()){
     const [cx,cy]=project(x+depth*Math.sin(angle),y,z+depth*Math.cos(angle))
     const el=nodes[j+2]
-    el.classList.toggle('beckon',destination===['home','store','library'][j])
+    el.classList.toggle('beckon',destination===['home','store','library','bank'][j])
     el.style.cssText='left:'+cx+'px;top:'+cy+'px;width:'+(scale*w*Math.cos(angle))+'px;height:'+(scale*h*.82)+'px'
   }
 }
@@ -97,4 +99,3 @@ export function alignNeighbors(land,project,pos,elf){
     if(!el.hidden)place(el,x,y,z,w,h)
   }
 }
-

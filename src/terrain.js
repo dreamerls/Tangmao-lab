@@ -8,6 +8,37 @@ export const westBridge={x:-23.15,z:center,from:-.65,to:15,stop:7.1}
 export const shipyard={left:-20.4,right:-14.5,back:2.35,front:7.1,entry:-16.8,start:-.65}
 export const captainSite=[-15.75,3.65]
 
+// The star bank shelf is a local overlay on the north-east beach. Its rounded
+// rectangle is the bounding box quoted in the art plan (x 17.3–26.3,
+// z -2.7–3.9); the corners pull in by `r`. The global coast/ripple formulas
+// above are deliberately left untouched.
+export const starPad={x:21.8,z:.6,w:9.0,d:6.6,r:1.6}
+// Overall footprint of the bank, including the roof overhang. The south edge
+// (front + step) sits at z 2.4, leaving a 2 × 1.5 front yard on the shelf.
+export const starBank={x:21.0,z:.9,w:4.2,d:3.0,front:2.4}
+export const starPadTop=.02
+// Centre line of the short front-yard path. It leaves the existing east loop
+// near (11.95, 2.85), skirts the starfish at (16.48, 2.95) and runs to the
+// front yard. Rendered as a dirt ribbon; the existing trail is not moved.
+export const starPath=[[11.95,2.85],[13.0,2.78],[14.2,2.45],[15.5,2.18],[16.5,2.18],[17.25,2.28],[18.0,2.48],[18.8,2.66],[19.55,2.78],[20.2,2.86]]
+// Approximate signed distance to the shelf edge: negative inside, positive out.
+export function starPadSign(x,z){
+  const {x:cx,z:cz,w,d,r}=starPad
+  const qx=Math.abs(x-cx)-(w/2-r), qz=Math.abs(z-cz)-(d/2-r)
+  return Math.hypot(Math.max(qx,0),Math.max(qz,0))+Math.min(Math.max(qx,qz),0)-r
+}
+export function onPad(x,z,inset=0){return starPadSign(x,z)<=-inset+1e-9}
+const catmull=(a,b,c,d,t)=>.5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t*t+(-a+3*b-3*c+d)*t*t*t)
+export function starPathSamples(n=64){
+  const out=[],last=starPath.length-1
+  for(let k=0;k<n;k++){
+    const u=k/(n-1)*last,i=Math.min(last-1,Math.floor(u)),t=u-i
+    const a=starPath[i-1]||starPath[i],b=starPath[i],c=starPath[i+1],d=starPath[i+2]||c
+    out.push([catmull(a[0],b[0],c[0],d[0],t),catmull(a[1],b[1],c[1],d[1],t)])
+  }
+  return out
+}
+
 // The visible boardwalks and their inset walking lanes share one footprint.
 export function onBridge(x,z,inset=0){
   const {x:origin,z:axis,from,to}=westBridge
@@ -38,10 +69,13 @@ export function floorAt(x,z) {
   if(onBridge(x,z)||onShipyard(x,z))return .113
   if(Math.abs(x+11)<1.58&&z>2.24&&z<8.69)return .105
   if(z>4.73&&z<8.48&&Math.abs(x+3.346+(z-4.88)*.12)<1.05)return .097
+  if(onPad(x,z))return starPadTop
   return -(Math.min(.18,Math.max(0,(shore(x,z)+.18)*.48)))
 }
 
+let lawn
 function lawnTexture() {
+  if(lawn)return lawn
   const r=randomSequence(6)
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=3072
@@ -93,12 +127,14 @@ function lawnTexture() {
       [[-16.73,-2.01],[-17.5,-9,-20,-10,-19.6,-15],[-20.8,-15.4,-22.05,center,-23.4,center]],
       [[13,-2],[11,-.46,11.85,1.62,12,3.83]],
       [[-9.58,-14.48],[-3,-17,-10,-28,-5,-28.9],[.3,-31,1.7,-26.3,3,-24.34]],
-      [[-.2,-13.6],[.45,-22,-5,-21.8,-4.8,-28.2]]
+      [[-.2,-13.6],[.45,-22,-5,-21.8,-4.8,-28.2]],
+      [[11.95,2.85],[13.0,2.78,14.2,2.45,15.5,2.18],[16.5,2.18,17.25,2.28,18.0,2.48],[18.8,2.66,19.55,2.78,20.2,2.86]]
     ]){
       ctx.beginPath();ctx.moveTo(...line[0]);for(const seg of line.slice(1))ctx.bezierCurveTo(...seg);ctx.stroke()
     }
     spot(...spring,3.23+edge*.5,3.23+edge*.5,c)
     spot(-.1,1.59,2.28+edge*.5,1.66+edge*.5,c,.13)
+    spot(20.85,2.92,1.02,.58,c)
   }
   paths(.24,'#bfdc5a');paths(.13,'#eacc79');paths(0,dirt)
   // Add pebbles only to the actual paths.
@@ -112,13 +148,20 @@ function lawnTexture() {
   for(const [x,z,a] of [[-3.95,-.54,.4],[-3.52,-.05,1.6],[-2.95,.16,.15],[3.86,-.22,1.8],[3.31,.24,.16],[-2.76,4.08,.6],[-2.21,3.65,-.1],[1.35,-2.9,-.3],[1.14,-2.17,.38],[1.34,-3.49,1.1]]){
     spot(x,z+.045,.33,.24,'#d6ae68',a);spot(x,z,.34,.25,'#ffe8b0',a)
   }
+  let map
   function finish(){
-    const t=new T.CanvasTexture(canvas)
-    t.flipY=false;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;t.needsUpdate=true
-    return t
+    if(!map){
+      map=new T.CanvasTexture(canvas)
+      map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
+    }
+    return map
   }
-  return {haze,finish}
+  lawn={haze,finish}
+  return lawn
 }
+// The star shelf reuses the island's painted lawn (so both read as the same
+// turf) without drawing the 33k sprigs a second time.
+export function islandLawnMap(){return lawnTexture().finish()}
 
 // The harbor and the water share one animation value per island.
 const seaLevels=new WeakMap()
@@ -220,4 +263,3 @@ export function ground(scene) {
   mesh(scene,water,oceanMat,0,-.31,0)
   return {time, shade:(x,z,w,d,color='#54491677')=>haze(x,z,w,d,color), finish(){grass.map=finish()}}
 }
-
