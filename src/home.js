@@ -73,12 +73,12 @@ export function libraryView(s){
     '<div class="home-exit">'+big('outside','outside','出门','small')+'</div>'
 }
 
-// The pet shop's normal indoor daylight recipe. The star bank now uses the
-// exact same values, day AND night: the bank keeps its `night` state for the
-// night sky outside its big window and for the owl being awake, but its room
+// The pet shop's normal indoor daylight recipe. The star bank archive room
+// uses the exact same values, day AND night: the bank keeps its `night` state
+// for the awake owl and the faint lift of its portal haze, but its room
 // lighting stays at shop-level brightness (no custom dark night mix, no
-// pendant lamp). `interiorLighting('bank', anything)` therefore returns this
-// same recipe; only the sun casts shadows, exactly as before.
+// pendant lamp, no window). `interiorLighting('bank', anything)` therefore
+// returns this same recipe; only the sun casts shadows, exactly as before.
 export const STORE_DAY_LIGHT={sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692}
 
 // Which rooms carry the small warm point lamp built in makeHome? The bank
@@ -149,7 +149,7 @@ export function makeHome(lights,disposeModel,room='home'){
     motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:bank?[bankSpots.pet]:petSpots)
     homeUI=null
     // Room-specific light recipe. `night` is still true for the bank (it
-    // drives the window sky + awake owl), while interiorLighting('bank', …)
+    // drives the awake owl + portal haze), while interiorLighting('bank', …)
     // returns the store's bright recipe. Only the existing sun/hemi/rim and
     // (for non-bank rooms) lamp are touched — no new shadow-casting light.
     const li=interiorLighting(room,night)

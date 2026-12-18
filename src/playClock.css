@@ -23,6 +23,59 @@
   color:var(--brown);
 }
 .play-clock[hidden]{display:none}
+/* 时钟 + 加号：外层 44×44 透明按钮保证触控热区，内部 32px 小圆面做奶油蜂蜜视觉。 */
+.play-clock-row{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  pointer-events:none;
+}
+.play-clock-add{
+  position:relative;
+  flex:none;
+  display:inline-grid;
+  place-items:center;
+  width:44px;
+  height:44px;
+  min-width:44px;
+  min-height:44px;
+  padding:0;
+  border:0;
+  border-radius:50%;
+  background:transparent;
+  color:#7a4518;
+  pointer-events:auto;
+  cursor:pointer;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.play-clock-add-face{
+  display:grid;
+  place-items:center;
+  width:32px;
+  height:32px;
+  padding-bottom:2px;
+  border:2px solid #fffdf2;
+  border-radius:50%;
+  background:linear-gradient(#fff1a8,#ffc94d);
+  box-shadow:0 3px #dca33b,0 4px 8px #4d3b2626,inset 0 2px #fff9cb;
+  color:#7a3b16;
+  font:900 23px/1 'Trebuchet MS',var(--round);
+  text-shadow:0 1px #fff3b5;
+}
+.play-clock.warning .play-clock-add-face{background:linear-gradient(#fff0b4,#ffbf4f)}
+.play-clock.final .play-clock-add-face{
+  border-color:#fff1d6;
+  background:linear-gradient(#ffe0a0,#ff9f62);
+  color:#7a2e18;
+}
+.play-clock-add:hover .play-clock-add-face{filter:brightness(1.055)}
+.play-clock-add:active:not(:disabled){transform:none;filter:none}
+.play-clock-add:active:not(:disabled) .play-clock-add-face{transform:scale(.92)}
+.play-clock-add:focus-visible{outline:4px solid #127d71;outline-offset:2px}
+@media(hover:hover){
+  .play-clock-add:hover:not(:disabled){transform:none;filter:none}
+}
 .play-clock-chip{
   display:inline-flex;
   align-items:center;

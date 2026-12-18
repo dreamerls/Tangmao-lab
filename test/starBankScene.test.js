@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {buildStarBank, STAR_BANK_ART, STAR_BANK_ROOF, starBank} from '../src/starBankScene.js'
+import {buildStarBank, STAR_BANK_ART, STAR_BANK_ROOF, STAR_BANK_DOORMAT, starBank} from '../src/starBankScene.js'
 import {buildOwl, buildStarBankInterior, bankView, bankSpots} from '../src/starBankInterior.js'
 import {floatingControls, atlas, alignDoors, alignLand} from '../src/atlas.js'
 import {places} from '../src/journey.js'
-import {starBankDoor} from '../src/terrain.js'
+import {starBankDoor, starBankLocal} from '../src/terrain.js'
 import {newGame} from '../src/game.js'
 import {closedForNight} from '../src/daylight.js'
 
@@ -58,7 +58,7 @@ test('the bank has a front-door control, map pin and bank-area entry using exist
   const html=bankView()
   assert.ok(html.includes('猫头鹰管理员'))
   assert.ok(html.includes('今日任务'))
-  assert.ok(html.includes('星光成就墙'))
+  assert.ok(html.includes('成就记录'))
   assert.ok(html.includes('星光银行'))
   assert.ok(html.includes('aria-label="和猫头鹰管理员办理星光银行"'))
   assert.ok(html.includes('aria-label="查看今日星光任务"'))
@@ -310,4 +310,19 @@ test('the exterior builds a curved gable roof, glowing windows and an owl window
   scene.traverse(o=>{if(o.isMesh){geos2.add(o.geometry.uuid);if(o.material)mats2.add(o.material.uuid)}})
   assert.equal(geos2.size,geos.size,'exterior update must not allocate geometry')
   assert.equal(mats2.size,mats.size,'exterior update must not allocate materials')
+})
+
+test('the golden star doormat clears the rotated bank footprint and the landing sits on it',()=>{
+  const scene=new T.Scene()
+  buildStarBank(scene)
+  const mat=scene.getObjectByName('star-bank-doormat')
+  assert.ok(mat?.isMesh,'the doormat is its own named batch for inspection')
+  mat.geometry.computeBoundingBox()
+  const bb=mat.geometry.boundingBox
+  // local-footprint front (including the steps) ends at z=1.88; keep a visible gap
+  assert.ok(bb.min.z>1.90,'the whole doormat clears the building and steps: min z='+bb.min.z.toFixed(3))
+  assert.ok(bb.max.z<3.35,'the doormat stays on the landing, not hidden past it')
+  assert.ok(bb.min.x>-STAR_BANK_DOORMAT.r-.08&&bb.max.x<STAR_BANK_DOORMAT.r+.08,'the mat is centred under the door axis')
+  const [lx,lz]=starBankLocal(places.bank.land[0],places.bank.land[1])
+  assert.ok(lx>bb.min.x&&lx<bb.max.x&&lz>bb.min.z&&lz<bb.max.z,'the arrival landing stands on the visible star')
 })

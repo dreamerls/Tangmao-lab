@@ -248,6 +248,7 @@ test('task lock view cheers by nameOf(s), shows task info, and only offers taskC
   assert.equal((view.html.match(/data-act="/g) || []).length, 2)
   for (const forbidden of [
     'data-act="exit"', 'data-act="close"', 'data-act="taskStart:', 'data-act="say"',
+    '读给我听', 'i-speak', '再听一遍',
     'play-clock', 'playClock', 'data-clock', '倒计时', 'i-clock', 'progress'
   ]) {
     assert.ok(!view.html.includes(forbidden), 'lock page should not include ' + forbidden)
@@ -886,4 +887,41 @@ test('views stay accessible, emoji-free and self-contained; CSS keeps 44px targe
       assert.ok(Number(match[1]) >= 44, selector + ' 在窄屏被压到 ' + match[1] + 'px')
     }
   }
+})
+
+test('star bank views no longer offer read-aloud; read text stays for accessibility and tests', () => {
+  const sb = fresh()
+  const s = player(sb)
+  const views = [
+    ['starTasks', starTasksView(s)],
+    ['taskLock', starTaskLockView(s, sb.daily.tasks[0].id)],
+    ...STAR_BANK_SECTIONS.map(section => [section, starBankView(s, section, redeemState(), D1)])
+  ]
+  for (const [name, view] of views) {
+    assert.ok(!view.html.includes('data-act="say"'), name + ' 不应再有 say 动作')
+    assert.ok(!view.html.includes('读给我听'), name + ' 不应再有「读给我听」')
+    assert.ok(!view.html.includes('i-speak'), name + ' 不应再有喇叭图标')
+    assert.ok(!/\blisten\b/.test(view.html), name + ' 不应再渲染 listen 工具按钮')
+    assert.ok(!view.html.includes('再听一遍'), name + ' 不应再有「再听一遍」')
+    checkRead(view.read) // read 仍返回纯文本，只是不再有朗读入口
+  }
+
+  // 头部工具：任务弹窗只剩关闭按钮；银行面板只剩余额胶囊 + 关闭按钮。
+  const taskTools = /<div class="tools">([\s\S]*?)<\/div>/.exec(starTasksView(s).html)
+  assert.ok(taskTools)
+  assert.equal((taskTools[1].match(/<button/g) || []).length, 1)
+  assert.ok(taskTools[1].includes('data-act="exit"'))
+  assert.ok(!taskTools[1].includes('data-act="say"'))
+
+  const bankTools = /<div class="tools">([\s\S]*?)<\/div>/.exec(starBankView(s, 'tasks', null, D1).html)
+  assert.ok(bankTools)
+  assert.equal((bankTools[1].match(/<button/g) || []).length, 1)
+  assert.ok(bankTools[1].includes('data-act="exit"') && bankTools[1].includes('sb-balance'))
+  assert.ok(!bankTools[1].includes('data-act="say"'))
+
+  // 源码层面也确认三个星视图函数里不再拼「读给我听」/ say 按钮。
+  const source = readFileSync(new URL('../src/starBankView.js', import.meta.url), 'utf8')
+  assert.ok(!source.includes('读给我听'))
+  assert.ok(!/ib\(\s*'say'/.test(source))
+  assert.ok(!source.includes("'speak'"))
 })

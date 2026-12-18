@@ -19,6 +19,11 @@ export const STAR_BANK_ART={
 // overhang (5.1 × 3.2 overall); the ridge sits along z over the 4.8 × 2.9 body.
 export const STAR_BANK_ROOF={shape:'gable',ridge:'z',halfW:2.55,halfZ:1.60,eaveY:2.30,ridgeY:3.80}
 
+// The golden star mat sits on the landing, fully in front of the rotated
+// footprint (which ends at local z=1.88, including the steps). Keep the back
+// point clear of the building so the whole five-pointed star stays visible.
+export const STAR_BANK_DOORMAT={x:0,z:2.62,r:.62}
+
 const {sin,cos,PI}=Math
 const cream=0xfff2cf, milk=0xfffdf6, honey=0xf6ac5d, honeyDeep=0xd9883f, honeyWood=0xe2a054
 const wood=0xb96d3b, bark=0x7a432b, teal=0x167c70, pine=0x1b877b, mint=0x68dbbf, mintLight=0xa9efda
@@ -275,10 +280,17 @@ function buildBuilding(scene){
   box(g,honeyWood,0,.075,1.57,2.05,.15,.25,.055)
   box(g,0xffdc9a,0,.082,1.57,1.95,.07,.22,.03)
   box(g,honeyWood,0,.04,1.69,1.62,.08,.13,.03)
-  // the golden star doormat pointing out towards the landing
-  starMesh(g,0xfff0b0,0,.022,1.95,.62,.02).rotation.x=-PI/2
-  starMesh(g,gold,0,.032,1.95,.49,.02).rotation.x=-PI/2
-  starMesh(g,0xfff4c8,0,.043,1.95,.27,.018).rotation.x=-PI/2
+  // the golden star doormat pointing out towards the landing; it is kept as
+  // its own named batch so tests can verify it clears the building footprint
+  {
+    const dm=group()
+    starMesh(dm,0xfff0b0,STAR_BANK_DOORMAT.x,.022,STAR_BANK_DOORMAT.z,STAR_BANK_DOORMAT.r,.02).rotation.x=-PI/2
+    starMesh(dm,gold,STAR_BANK_DOORMAT.x,.032,STAR_BANK_DOORMAT.z,.49,.02).rotation.x=-PI/2
+    starMesh(dm,0xfff4c8,STAR_BANK_DOORMAT.x,.043,STAR_BANK_DOORMAT.z,.27,.018).rotation.x=-PI/2
+    const mat=batch(dm)
+    mat.name='star-bank-doormat'
+    root.add(mat)
+  }
 
   // ---- curved gable roof details (bargeboards, ridge, scallops, chimney) ----
   {

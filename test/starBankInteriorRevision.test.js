@@ -4,9 +4,9 @@ import Module from 'node:module'
 import * as T from 'three'
 import * as Bank from '../src/starBankInterior.js'
 import {
-  buildOwl, buildStarBankInterior, bankView, bankSpots, bankLayout, bankHotspots
+  buildOwl, buildStarBankInterior, bankView, bankSpots, bankLayout, bankHotspots, bankCounterItems
 } from '../src/starBankInterior.js'
-import {indoorFloor, indoorPath, roomTilt} from '../src/indoorWalk.js'
+import {indoorFloor, roomTilt} from '../src/indoorWalk.js'
 
 // home.js imports its stylesheet with Vite in the app; load it CSS-less here so
 // the pure lighting recipe can be checked in Node.
@@ -41,11 +41,14 @@ function vec(obj){
 }
 // Count vertices whose colour has the same chroma as `hex` (batch() only
 // multiplies every base colour by a grey shade, so the hue ratios survive).
-function chromaCount(room,hex,tol=.008){
+// An optional [x0,x1,y0,y1,z0,z1] box restricts the count to a region.
+function chromaCount(room,hex,tol=.008,box=null){
   const attr=room.geometry.attributes.color
+  const p=room.geometry.attributes.position
   const c=new T.Color(hex),n=c.r+c.g+c.b,nb=[c.r/n,c.g/n,c.b/n]
   let count=0
   for(let i=0;i<attr.count;i++){
+    if(box){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);if(x<box[0]||x>box[1]||y<box[2]||y>box[3]||z<box[4]||z>box[5])continue}
     const r=attr.getX(i),g=attr.getY(i),b=attr.getZ(i),s=r+g+b
     if(s<=0)continue
     if(Math.abs(r/s-nb[0])+Math.abs(g/s-nb[1])+Math.abs(b/s-nb[2])<tol)count++
@@ -65,356 +68,367 @@ function vertsIn(room,x0,x1,y0,y1,z0,z1){
 const dozeOwl=(owl,n=24,dt=.05)=>{for(let i=0;i<n;i++)owl.update(i*dt,false,dt)}
 const rectAt=(st,vW,vH)=>{
   const u=unit(vW,vH),cx=vW/2+st.x*u,cy=vH/2+st.y*u
-  const w=Math.max(48,st.w*u),h=Math.max(48,st.h*u)
+  const w=Math.max(44,st.w*u),h=Math.max(44,st.h*u)
   return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}
 }
+const overlapRect=(p,q)=>p.l<q.r&&q.l<p.r&&p.t<q.b&&q.t<p.b
+const containsRect=(a,b,tol=1)=>a.l<=b.l+tol&&a.r>=b.r-tol&&a.t<=b.t+tol&&a.b>=b.b-tol
 
-test('the back wall centre holds one big round-arch window, wider than the counter, with no medals beside it',()=>{
-  const W=bankLayout.window,wall=bankLayout.wall
+test('the archive room has no interior window, no old striped wall / gallery / jar shelf / task board / pendant',()=>{
+  for(const k of ['window','stripes','shelf','achievementWall','wallStars','wallDots','medals'])assert.equal(k in bankLayout,false,'old layout block "'+k+'" is gone')
+  assert.equal(bankLayout.pendant,false,'the pendant flag stays off')
+  assert.equal(bankSpots.piggy,undefined,'the old piggy/shelf spot is gone')
   const scene=new T.Scene()
-  const tick=buildStarBankInterior(scene)
-  assert.equal(typeof tick,'function')
-  // confirmed sizes: total frame 5.0–5.2 wide, clear opening 4.6–4.8, centred on x=0
-  assert.equal(W.x,0,'the window is centred on the back wall axis x=0')
-  assert.ok(W.outerHalfWidth*2>=5&&W.outerHalfWidth*2<=5.2,'total window width 5.0–5.2 (got '+(W.outerHalfWidth*2).toFixed(2)+')')
-  assert.ok(W.halfWidth*2>=4.6&&W.halfWidth*2<=4.8,'clear opening width 4.6–4.8 (got '+(W.halfWidth*2).toFixed(2)+')')
-  assert.ok(W.halfWidth*2>=bankLayout.counter.outerWidth+.2,'opening is wider than the curved counter outer edge')
-  assert.ok(W.halfWidth*2>=4.44,'opening safely exceeds the confirmed ~4.44 counter width')
-
-  const sky=scene.getObjectByName('star-bank-sky')
-  assert.ok(sky&&sky.isMesh&&sky.material.isMeshBasicMaterial,'the big window sky is a real backdrop mesh')
-  assert.equal(scene.children.filter(o=>o.name==='star-bank-sky').length,1,'only one window remains')
-  assert.ok(sky.position.z<-4.4&&sky.position.z>-4.6,'sky plane sits inside the rear wall')
-  const pos=sky.geometry.attributes.position
-  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),y=pos.getY(i)
-    minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
-  }
-  assert.ok(close((minX+maxX)/2,W.x,.02),'pane is centred on x=0')
-  assert.ok(close(maxX-minX,W.halfWidth*2,.03),'pane spans the full 4.64 opening')
-  assert.ok(maxX-minX>4.5,'the single pane is much wider than the old 1.08 window')
-  assert.ok(close(maxY-minY,(W.spring-W.bottom)+W.halfWidth,.04),'arch = jambs + semicircle')
-  assert.ok(close(W.spring+W.halfWidth,maxY,.03),'pane arch top = spring + half width')
-  assert.ok(W.bottom>wall.wainscotTop+.2,'window clears the honey wainscot')
-  assert.ok(W.top<wall.top-.1,'outer frame fits under the crown moulding')
-  // the topmost vertices converge at the centre -> round arch (a rectangle would stay full width)
-  const tops=[]
-  for(let i=0;i<pos.count;i++)if(pos.getY(i)>maxY-.03)tops.push(pos.getX(i))
-  assert.ok(tops.length>0)
-  assert.ok(tops.every(x=>Math.abs(x-W.x)<.45),'top of the pane narrows to a semicircle')
-  for(let i=0;i<pos.count;i++){
-    const x=pos.getX(i),y=pos.getY(i)
-    if(y>W.spring+.001)assert.ok(Math.hypot(x-W.x,y-W.spring)<=W.halfWidth+.001,'pane stays inside the arch radius')
-  }
-
-  // no medals hang beside the window any more: the old `medals` field is gone
-  // and every hang position belongs to the right-hand gallery wall, right of the frame.
-  assert.equal('medals' in bankLayout,false,'the old window-side medal list is gone')
-  const A=bankLayout.achievementWall
-  assert.ok(A.x1>=W.x+W.outerHalfWidth,'gallery wall starts at/after the window outer edge')
-  for(const s of A.slots){
-    assert.ok(s.x>W.x+W.outerHalfWidth+.2,'slot '+s.col+','+s.row+' is clear of the window frame')
-    assert.ok(s.x<wall.side-.2)
-  }
-  // wall stars live only on the striped wall left of the window (or above it)
-  for(const [x,y,s] of bankLayout.wallStars){
-    assert.ok(x<W.x-W.outerHalfWidth-.02||y>W.top+.02,'star at '+x+','+y+' never sits on the window')
-  }
-  for(const [x,y] of bankLayout.wallDots){
-    assert.ok(x<W.x-W.outerHalfWidth-.02||y>W.top+.02,'sparkle dot at '+x+','+y+' never sits on the window')
-  }
+  buildStarBankInterior(scene,{reducedMotion:true})
+  const room=scene.getObjectByName('star-bank')
+  assert.ok(room?.isMesh,'the batched star-bank room mesh exists')
+  assert.equal(room.userData.bankLayout,bankLayout)
+  for(const n of ['star-bank-sky','star-bank-window-glass','star-bank-window-light','star-bank-window-sun','star-bank-window-halo','star-bank-window-night'])assert.equal(scene.getObjectByName(n),undefined,'old window object '+n+' is gone')
+  scene.traverse(o=>{if(o.name)assert.ok(!/window|sky/i.test(o.name),'no window/sky object remains: '+o.name)})
+  // every old window / stripe / gallery / jar / honey-plank palette token is gone from the batch
+  for(const c of [0x78caf5,0x1a214d,0xd9f0fb,0xfffcf2,0xcdebe6,0xf0b878,0xf7c58a,0xf2b97c])assert.equal(chromaCount(room,c),0,'old token '+c.toString(16)+' no longer exists')
+  // the old pendant cord/shade zone above the aisle is empty
+  assert.equal(vertsIn(room,.05,.9,3.6,5.1,.05,1.2).length,0,'old pendant zone is empty')
+  let lights=0,points=0
+  scene.traverse(o=>{if(o.isLight)lights++;if(o.isPointLight)points++})
+  assert.equal(lights,0,'buildStarBankInterior adds no lights of its own')
+  assert.equal(points,0,'no bank point light')
 })
 
-test('the whole right rear wall is a full-height achievement gallery: 15 hang spots, frame, rails, shelves, lit + waiting',()=>{
-  const A=bankLayout.achievementWall,W=bankLayout.window,wall=bankLayout.wall
+test('the light-beige curved counter is centred, 5.2–5.6 wide, and the owl stands behind its middle',()=>{
+  const C=bankLayout.counter
+  assert.equal(C.x,0,'counter is centred on x=0')
+  assert.ok(C.width>=5.2&&C.width<=5.6,'counter width is 5.2–5.6 (got '+C.width+')')
+  assert.ok(close(C.width,2*C.outerRadius*Math.sin(C.angle),1e-3),'width matches the arc geometry')
+  assert.ok(C.innerRadius<C.outerRadius&&C.depth>0,'curved counter has a real top surface')
+  assert.equal(C.top,1.0)
+  assert.equal(bankSpots.owl[0],0,'the owl is at x=0')
+  assert.ok(bankSpots.owl[1]<C.z+C.innerRadius,'the owl stands behind the counter opening')
+  assert.equal(bankLayout.owl.x,0)
+  // the arc geometry is present and balanced about x=0
   const scene=new T.Scene()
-  buildStarBankInterior(scene)
+  buildStarBankInterior(scene,{reducedMotion:true})
   const room=scene.getObjectByName('star-bank')
-  assert.ok(room?.isMesh,'room stays one static batch')
-
-  // full-wall span: from the window's right edge to the room corner, wainscot to top line
-  assert.ok(A.x1>=W.x+W.outerHalfWidth-.02,'gallery starts right at the window edge')
-  assert.ok(A.x2>=wall.side-.2,'gallery runs all the way to the right wall')
-  assert.ok(A.x2-A.x1>=3.4,'gallery is a whole continuous wall, not a few medals')
-  assert.equal(A.bottom,wall.wainscotTop)
-  assert.ok(A.top>=4.4&&A.top<=wall.top-.05,'top line sits below the crown')
-  assert.ok(A.top-A.bottom>=3.2,'panel spans the full height from dado to top line')
-
-  // 12–15 hang positions: 5 columns x 3 shelf rows = 15, some lit and some blank
-  assert.equal(A.cols.length,5)
-  assert.equal(A.rows.length,3)
-  assert.equal(A.positions,15)
-  assert.ok(A.positions>=12&&A.positions<=15,'12–15 hang positions')
-  assert.equal(A.slots.length,A.positions)
-  assert.equal(A.lit+A.blank,A.positions)
-  assert.ok(A.lit>=8,'enough lit medals to read as an achievement wall')
-  assert.ok(A.blank>=3,'some waiting / blank slots remain')
-  assert.equal(A.lit,A.slots.filter(s=>s.earned).length)
-  assert.equal(A.blank,A.slots.filter(s=>!s.earned).length)
-  assert.equal(new Set(A.slots.map(s=>s.x+','+s.y)).size,A.positions,'every hang position is unique')
-  for(const s of A.slots){
-    assert.ok(s.x>A.x1+.3&&s.x<A.x2-.3,'slot inside the gallery frame')
-    assert.ok(s.y>A.bottom+.5&&s.y<A.top-.2,'slot between dado and top rail')
-  }
-  for(const r of A.rows)assert.equal(A.slots.filter(s=>s.y===r).length,5,'each shelf row carries five hang positions')
-  assert.ok(A.slots.some(s=>s.earned&&s.row===0)&&A.slots.some(s=>!s.earned&&s.row===0),'bottom row mixes lit and waiting slots')
-  assert.ok(A.slots.some(s=>s.earned&&s.row===2)&&A.slots.some(s=>!s.earned&&s.row===2),'top row mixes lit and waiting slots')
-  // three display shelves, each below its row of medals and above the dado
-  assert.equal(A.shelves.length,3)
-  assert.ok(A.shelves.every((y,i)=>y<A.rows[i]&&y>A.bottom+.3),'each horizontal display shelf sits below its row')
-  assert.ok(A.shelves.every((y,i)=>i===0||y>A.shelves[i-1]+.5),'shelves are layered with clear spacing')
-  assert.ok(A.shelves[2]<A.top-.5)
-
-  // real geometry: the mint panel + frame + shelves fill that whole wall slice of the batch
-  const wallVerts=vertsIn(room,A.x1-.08,A.x2+.08,A.bottom-.08,A.top+.12,-4.62,-4.15)
-  assert.ok(wallVerts.length>8000,'thousands of wall/gallery vertices are baked into the room batch')
-  const wxs=wallVerts.map(v=>v[0]),wys=wallVerts.map(v=>v[1])
-  assert.ok(Math.min(...wxs)<=A.x1+.15&&Math.max(...wxs)>=A.x2-.05,'gallery geometry fills the wall from window to corner')
-  assert.ok(Math.min(...wys)<=A.bottom+.15&&Math.max(...wys)>=A.top-.15,'gallery geometry spans dado to top line')
-  // every one of the 15 hang positions has actual built geometry around it
-  for(const s of A.slots){
-    const near=vertsIn(room,s.x-.3,s.x+.3,s.y-.35,s.y+.35,-4.62,-4.2)
-    assert.ok(near.length>=100,'hang slot '+s.col+','+s.row+' has real medal/shelf geometry')
-  }
-  // mint painted panel + honey timber frame colours are in the batch
-  assert.ok(chromaCount(room,0xdcf3ee)>=300,'mint painted panel is batched into the gallery')
-  assert.ok(chromaCount(room,0xcdebe6)>=300,'mint outer panel is batched into the gallery')
-  assert.ok(chromaCount(room,0xf1b771)>=1500,'honey timber frame / shelves are present')
-  assert.ok(chromaCount(room,0xffbb21)>=500,'gold star decorations are present')
-  // the gallery returns around the right corner (a slim painted return + trim on the side wall)
-  const cornerVerts=vertsIn(room,6.44,6.47,2.2,3.6,-4.5,-3.3)
-  assert.ok(cornerVerts.length>0,'gallery panel continues around the right corner')
-  // achievement spot sits on the gallery wall and is solid
-  assert.ok(bankSpots.achievements[0]>A.x1&&bankSpots.achievements[0]<A.x2)
-  assert.ok(bankSpots.achievements[1]<-4,'achievement hit spot lives on the rear gallery wall')
-  assert.equal(indoorFloor('bank',...bankSpots.achievements),false)
+  assert.ok(vertsIn(room,-2.8,2.8,.9,1.02,-1.06,1.8).length>1000,'curved counter top geometry exists')
+  const left=vertsIn(room,-2.8,-.4,.2,1.01,-1.6,1.8).length
+  const right=vertsIn(room,.4,2.8,.2,1.01,-1.6,1.8).length
+  assert.ok(left>500&&right>500,'both halves of the curved counter are built')
+  assert.ok(Math.abs(left-right)/Math.max(left,right)<.12,'counter geometry is centred (left '+left+' / right '+right+')')
+  // the counter body uses the light beige wood palette, no old honey planks
+  assert.ok(chromaCount(room,0xefdfbe)>500,'light-beige counter body colour present')
+  // walkable floor: the arc itself is solid, the two side wings stay free
+  assert.equal(indoorFloor('bank',0,1.4),false,'counter front centre is solid')
+  assert.equal(indoorFloor('bank',bankSpots.left[0],bankSpots.left[1]),true,'left wing stays walkable')
+  assert.equal(indoorFloor('bank',bankSpots.right[0],bankSpots.right[1]),true,'right wing stays walkable')
+  assert.ok(bankSpots.girl[1]>C.z+C.outerRadius,'the girl stands in front of the counter')
+  assert.ok(bankSpots.pet[1]>C.z+C.outerRadius,'the pet stands in front of the counter')
 })
 
-test('the eight star-savings jars moved intact to a shelf on the left rear wall',()=>{
-  const S=bankLayout.shelf,W=bankLayout.window
+test('the counter carries eight items in the exact left → right order, with the task stand left of the owl and the books right',()=>{
+  const ids=['hourglass','deskClock','scroll','tasks','books','quill','seal','starJar']
+  assert.deepEqual(bankCounterItems.map(i=>i.id),ids,'eight items in the confirmed order')
+  assert.equal(bankLayout.counterItems,bankCounterItems)
+  const it=bankLayout.counterItems,C=bankLayout.counter
+  for(let i=1;i<it.length;i++)assert.ok(it[i].x>it[i-1].x,'item '+it[i].id+' sits right of '+it[i-1].id)
+  for(const o of it){
+    assert.ok(Math.abs(o.x)<C.outerRadius,'item '+o.id+' stays on the counter top')
+    const r=Math.hypot(o.x,o.z-C.z)
+    assert.ok(r>C.innerRadius+.05&&r<C.outerRadius-.02,'item '+o.id+' sits on the curved top band (r='+r.toFixed(2)+')')
+  }
+  const tasks=it[3],books=it[4],owl=bankLayout.owl
+  assert.ok(tasks.x<owl.x-1&&tasks.x>owl.x-1.9,'task stand is near the owl\'s left side')
+  assert.ok(books.x>owl.x+1&&books.x<owl.x+1.9,'achievement books are near the owl\'s right side')
+  assert.ok(close(tasks.x,-books.x)&&tasks.z===books.z,'tasks and books mirror each other around the owl')
+  assert.equal(tasks.z,1.32,'both interactive stands sit at the same front depth')
+  assert.deepEqual(bankSpots.tasks,[tasks.x,tasks.z],'task spot follows the counter stand')
+  assert.deepEqual(bankSpots.achievements,[books.x,books.z],'achievement spot follows the book group')
+  assert.equal(indoorFloor('bank',...bankSpots.tasks),false,'countertop task stand is not walkable floor')
+  assert.equal(indoorFloor('bank',...bankSpots.achievements),false,'countertop book stand is not walkable floor')
+  // screen-space left → right at both target viewports
+  for(const [W,H] of [[1280,800],[390,844]]){
+    const xs=it.map(o=>screen(o.x,1.3,o.z,W,H).x)
+    for(let i=1;i<xs.length;i++)assert.ok(xs[i]>xs[i-1]+2,'screen order left → right at '+W+'×'+H)
+    assert.ok(screen(tasks.x,1.3,tasks.z,W,H).x<W/2&&screen(books.x,1.3,books.z,W,H).x>W/2)
+  }
   const scene=new T.Scene()
-  buildStarBankInterior(scene)
+  buildStarBankInterior(scene,{reducedMotion:true})
   const room=scene.getObjectByName('star-bank')
-  assert.equal(S.jars,8,'all eight jars are kept')
-  assert.ok(S.x<W.x-W.outerHalfWidth-1,'shelf sits in the left rear wall zone, clear of the window')
-  assert.ok(S.x-S.width/2>-6.47&&S.x+S.width/2<W.x-W.outerHalfWidth,'scaled shelf fits the visible left wall band')
-  assert.ok(S.top<bankLayout.wall.top&&S.bottom>bankLayout.wall.wainscotTop,'shelf hangs on the upper striped wall')
-  assert.equal(S.top-S.bottom,1.42)
-  assert.deepEqual(bankSpots.piggy,[S.x,-4.18],'piggy spot follows the shelf to the left wall')
-  assert.equal(indoorFloor('bank',...bankSpots.piggy),false,'the left shelf is solid')
-  // the shelf unit + jars are real geometry in the left zone
-  const leftZone=vertsIn(room,S.x-S.width/2-.25,S.x+S.width/2+.25,S.bottom-.25,S.top+.3,-4.62,-4.2)
-  assert.ok(leftZone.length>2500,'the relocated shelf and its eight jars are baked into the batch')
-  // jar glass tints from the piggy builders are still there
-  for(const hex of [0xfff5dc,0xffe9b3,0xdff7ec,0xffe8d2]){
-    assert.ok(chromaCount(room,hex)>0,'jar glass colour '+hex.toString(16)+' still present')
-  }
-  // the shelf-back cream panel reads behind the jars
-  const shelfBack=vertsIn(room,S.x-1.3,S.x+1.3,S.bottom+.3,S.top-.3,-4.6,-4.35)
-  assert.ok(shelfBack.length>100,'jar/shelf back geometry fills the left shelf bay')
-  // walkable left wing stays open beside the shelf; the board and owl paths are unchanged
-  for(const p of [bankSpots.left,bankSpots.girl,bankSpots.pet,[-3.3,-1.2],[.15,2.5]]){
-    assert.ok(indoorFloor('bank',...p),'walkable bank point '+p)
-  }
+  // dynamic glass pieces: hourglass shell + stream + 7 falling motes; starlight jar shell + glow
+  const hgGlass=scene.getObjectByName('archive-hourglass-glass')
+  const hgStream=scene.getObjectByName('archive-hourglass-stream')
+  assert.ok(hgGlass?.isMesh&&hgGlass.material.transparent&&hgGlass.material.opacity<.6,'transparent glass hourglass shell exists')
+  assert.ok(Math.abs(hgGlass.position.x-it[0].x)<.01,'glass hourglass sits at the far-left item')
+  assert.ok(hgStream?.isMesh&&hgStream.material.transparent,'thin golden sand stream exists')
+  const motes=scene.children.filter(o=>o.name==='archive-hourglass-mote')
+  assert.equal(motes.length,7,'seven fine sand motes')
+  const jarGlass=scene.getObjectByName('archive-starlight-glass')
+  assert.ok(jarGlass?.isMesh&&jarGlass.material.transparent,'starlight jar has a glass sleeve')
+  assert.ok(Math.abs(jarGlass.position.x-it[7].x)<.01,'starlight jar sits at the far-right item')
+  assert.ok(scene.getObjectByName('archive-starlight-glow'),'starlight dust has a soft inner glow')
+  // palette evidence for the individual items
+  for(const c of [0x2b7f7a,0xd3a654,0xfff1c8,0xb0563f,0x256e6a,0x3a4f73,0xd2a13c,0x7a4d62])assert.ok(chromaCount(room,c)>40,'item colour token '+c.toString(16)+' present')
+  // five books are visible in the achievement group
+  for(const c of [0x256e6a,0xb0563f,0x3a4f73,0xd2a13c,0x7a4d62])assert.ok(chromaCount(room,c)>120,'book spine colour '+c.toString(16)+' present')
 })
 
-test('upper walls keep pale-blue / milk stripes + gold stars over the honey wainscot; the task board stays by the counter',()=>{
-  const S=bankLayout.stripes,wall=bankLayout.wall,W=bankLayout.window
-  const blue=new T.Color(S.paleBlue),milk=new T.Color(S.milk)
-  assert.ok(blue.b>blue.g&&blue.g>blue.r,'pale blue stripe colour')
-  assert.ok(milk.r>=milk.g&&milk.g>milk.b,'milk / warm cream stripe colour')
-  assert.ok(blue.b-blue.r>.08,'the blue stripe is visibly bluer than the milk stripe')
-  assert.ok(milk.r-milk.b>.02)
-  assert.ok(S.backCount*S.width>=12.9,'stripes cover the whole back wall')
-  assert.ok(S.sideCount*S.width>=8.5,'stripes wrap onto both side walls')
-  assert.equal(S.bottom,wall.wainscotTop)
-  assert.ok(S.top<=wall.top)
+test('the dark archive cabinets hold 32 numbered boxes / 8 time capsules, with six round wall clocks above',()=>{
+  const A=bankLayout.archive
+  assert.equal(A.cabinets.length,2,'two tall archive cabinets flank the portal')
+  assert.ok(close(A.cabinets[0].x1,-A.cabinets[1].x2)&&close(A.cabinets[0].x2,-A.cabinets[1].x1),'cabinets mirror each other')
+  assert.ok(A.cabinets[0].x2<-1.2&&A.cabinets[1].x1>1.2,'a central gap is left for the portal arch')
+  assert.equal(A.tiers,4)
+  assert.equal(A.itemsPerTier,4)
+  assert.equal(A.boxes,24,'24 metal-numbered archive boxes')
+  assert.equal(A.capsules,8,'8 time capsules')
+  assert.equal(A.lastNumber-A.firstNumber+1,32,'numbers run 01–32')
+  assert.equal(A.tierY.length,4)
+  assert.ok(A.tierY[3]>3,'the capsule tier is the top shelf')
   const scene=new T.Scene()
-  buildStarBankInterior(scene)
+  buildStarBankInterior(scene,{reducedMotion:true})
   const room=scene.getObjectByName('star-bank')
-  assert.ok(room?.isMesh&&room.isMesh,'the room stays a single static batch')
-  assert.ok(chromaCount(room,S.paleBlue)>=300,'pale-blue stripe geometry is batched into the room')
-  assert.ok(chromaCount(room,S.milk)>=300,'milk stripe geometry is batched into the room')
-  assert.ok(chromaCount(room,0xf1b771)>=1500,'light honey wainscot / beams are preserved')
-  assert.ok(chromaCount(room,0xfff5dc)>=500,'cream wall backing remains')
-  assert.ok(chromaCount(room,0xffbb21)>=500,'gold star accents are present')
-  assert.ok(bankLayout.wallStars.length>=4&&bankLayout.wallStars.length<=8,'only a few wall stars')
-  assert.ok(bankLayout.wallDots.length<=6,'only a few sparkle dots')
-  for(const [x,y,s] of bankLayout.wallStars){
-    assert.ok(y>S.bottom&&y<wall.top-.05,'wall star on the striped upper wall')
-  }
-
-  // ---- task board stays right where it was: beside the counter left end ----
-  const Tb=bankLayout.tasks,C=bankLayout.counter
-  const dist=Math.hypot(Tb.x-C.x,Tb.z-C.z)
-  assert.ok(dist>2.7&&dist<3.7,'board sits just outside the curved counter, at its left end')
-  assert.ok(Tb.x<C.x-2,'board is on the left side of the counter')
-  assert.ok(Tb.z>C.z-.5&&Tb.z<1.2,'board is near the counter, not out on the far left wing')
-  const nx=Math.sin(Tb.rotY),nz=Math.cos(Tb.rotY)
-  const dx=.15-Tb.x,dz=4.3-Tb.z,dl=Math.hypot(dx,dz)
-  assert.ok((nx*dx+nz*dz)/dl>.94,'board normal points at the entrance')
-  assert.ok(Tb.width<1.6&&Tb.top<1.9,'board remains the small first-round board')
-  assert.deepEqual(bankSpots.tasks,[Tb.x,Tb.z],'task spot unchanged')
-  assert.deepEqual(Tb.placeholders,['checkbox','dash','dot'])
-  assert.equal('label' in Tb||'text' in Tb||'tasks' in Tb,false,'the board layout carries no task copy')
-  assert.equal(indoorFloor('bank',...bankSpots.tasks),false)
-  const beside=[Tb.x-1.2,Tb.z]
-  assert.equal(indoorFloor('bank',...beside),true,'there is walkable floor right beside the board')
-  assert.equal(indoorFloor('bank',Tb.x,1.8),true,'the lane in front of the counter is not blocked')
-  for(const goal of [{x:beside[0],z:beside[1]},{x:4.56,z:-1.5},{x:4.4,z:-1.2},{x:bankSpots.left[0],z:bankSpots.left[1]}]){
-    const path=indoorPath('bank',{x:bankSpots.girl[0],z:bankSpots.girl[1]},goal)
-    assert.ok(path.length>0,'bank route reaches '+JSON.stringify(goal))
-    let a={x:bankSpots.girl[0],z:bankSpots.girl[1]}
-    for(const b of path){
-      for(let k=0;k<=20;k++)assert.ok(indoorFloor('bank',a.x+(b.x-a.x)*k/20,a.z+(b.z-a.z)*k/20),'route stays walkable')
-      a=b
+  assert.ok(vertsIn(room,-6.05,-1.42,.4,3.7,-4.6,-3.9).length>30000,'left cabinet geometry is substantial')
+  assert.ok(vertsIn(room,1.42,6.05,.4,3.7,-4.6,-3.9).length>30000,'right cabinet geometry is substantial')
+  // every one of the 32 boxes / capsules carries a front plate with a two-digit number
+  let labels=0,digitPlates=0
+  for(const cab of A.cabinets){
+    const cx=(cab.x1+cab.x2)/2
+    for(const ty of A.tierY)for(const dx of [-1.55,-.52,.52,1.55]){
+      const x=cx+dx
+      assert.ok(vertsIn(room,x-.24,x+.24,ty-.13,ty+.16,-4.02,-3.92).length>400,'numbered front plate at '+x.toFixed(2)+', y '+ty)
+      const digits=chromaCount(room,0xffe9b0,.006,[x-.22,x+.22,ty-.11,ty+.15,-4.02,-3.92])
+      if(digits>30)digitPlates++
+      labels++
     }
   }
+  assert.equal(labels,32,'all 32 cabinet items are present')
+  assert.ok(digitPlates>=28,'most items show geometric brass digits (got '+digitPlates+'/32)')
+  // capsules use their glass-window cream and brass end caps in the top tier
+  assert.ok(chromaCount(room,0xfff1c8,.008,[-6.05,6.05,2.95,3.45,-4.3,-3.92])>300,'capsule windows are visible on the top tier')
+  // round clocks: six clocks, three different sizes
+  const cl=bankLayout.clocks
+  assert.equal(cl.length,6,'six round wall clocks')
+  assert.ok(new Set(cl.map(c=>c.r)).size>=3,'clocks come in different sizes')
+  assert.ok(cl.every(c=>c.y>3.7&&c.y<4.5),'clocks hang on the wall above the cabinets')
+  assert.ok(cl.some(c=>c.x<0)&&cl.some(c=>c.x>0),'clocks on both sides')
+  for(const c of cl){
+    const n=vertsIn(room,c.x-c.r-.07,c.x+c.r+.07,c.y-c.r-.07,c.y+c.r+.07,-4.56,-4.28).length
+    assert.ok(n>2000,'clock face/hands geometry at '+c.x+', '+c.y)
+  }
+  assert.ok(chromaCount(room,0xfff6df)>1000,'clock faces use the cream dial colour')
 })
 
-test('bankView hotspots move to the gallery wall/window while keeping the agreed action order and aria-labels',()=>{
-  const html=bankView(),s=spots(html),W=bankLayout.window,A=bankLayout.achievementWall,Tb=bankLayout.tasks
-  assert.deepEqual([...html.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),
-    ['starBank:owl','starBank:tasks','starBank:achievements','outside'],'action order unchanged')
-  for(const aria of ['aria-label="和猫头鹰管理员办理星光银行"','aria-label="查看今日星光任务"','aria-label="查看星光成就"']){
-    assert.ok(html.includes(aria),'aria-label preserved: '+aria)
+test('the centre back wall holds a glowing decorative portal arch; the floor is light checked tile with two corner hourglasses',()=>{
+  const P=bankLayout.portal
+  assert.equal(P.x,0,'portal is centred')
+  assert.ok(P.outerHalf>1.1&&P.outerHalf<1.5,'portal is a wide arch')
+  assert.ok(P.spring>2&&P.spring<3,'spring sits well above the cabinet shelves')
+  assert.ok(close(P.spring+P.outerHalf,P.top,1e-6),'arch top matches spring + half width')
+  assert.ok(P.glowInner<P.glowOuter&&P.glowOuter<1.1)
+  assert.equal(P.beads,12)
+  const scene=new T.Scene()
+  buildStarBankInterior(scene,{reducedMotion:true})
+  const room=scene.getObjectByName('star-bank')
+  assert.ok(vertsIn(room,-1.45,1.45,.2,4.12,-4.6,-4.15).length>3000,'portal frame + deep tunnel geometry exists')
+  const glow=scene.getObjectByName('archive-portal-glow')
+  const haze=scene.getObjectByName('archive-portal-haze')
+  assert.ok(glow?.isMesh&&glow.material.transparent&&glow.material.blending===T.AdditiveBlending,'portal rim glow is a soft additive mesh')
+  assert.ok(glow.material.opacity>=.1&&glow.material.opacity<=.6,'portal glow is restrained')
+  assert.ok(haze?.isMesh&&haze.material.transparent&&haze.material.blending===T.AdditiveBlending,'portal inner haze exists')
+  assert.ok(haze.material.opacity<.2,'inner haze stays subtle')
+  const beads=scene.children.filter(o=>o.name==='archive-portal-bead')
+  assert.equal(beads.length,12,'twelve drifting light beads on the rim')
+  const F=bankLayout.floor
+  assert.equal(F.cols*F.tile*1,19*.68)
+  assert.equal(F.rows,13)
+  const tileVerts=vertsIn(room,-6.5,6.5,-.05,.06,-4.55,4.35).length
+  assert.ok(tileVerts>30000,'light tile floor covers the whole room (got '+tileVerts+' verts)')
+  assert.ok(chromaCount(room,F.colors[0])>5000,'warm ivory tile colour present')
+  assert.ok(chromaCount(room,F.colors[1])>2000,'pale sage tile colour present')
+  assert.ok(chromaCount(room,0xf0b878)===0,'old honey plank floor is gone')
+  const M=F.medallion
+  assert.ok(vertsIn(room,M.x-M.r,M.x+M.r,-.05,.1,M.z-M.r,M.z+M.r).length>5000,'round entrance medallion exists')
+  const corners=bankLayout.cornerHourglasses
+  assert.equal(corners.length,2,'two corner floor hourglasses')
+  assert.ok(close(corners[0][0],-corners[1][0])&&close(corners[0][1],corners[1][1]),'corner hourglasses mirror each other')
+  for(const [x,z] of corners)assert.ok(vertsIn(room,x-.42,x+.42,0,1.2,z-.45,z+.45).length>1500,'floor hourglass geometry at corner '+x)
+})
+
+test('the archive motion is gentle, allocation-free and completely static under reduced motion',()=>{
+  const scene=new T.Scene()
+  const tick=buildStarBankInterior(scene,{reducedMotion:false})
+  assert.equal(tick.reduced,false)
+  assert.equal(typeof tick.dark,'function')
+  assert.equal(typeof tick.wakeOwl,'function')
+  const beads=scene.children.filter(o=>o.name==='archive-portal-bead')
+  const motes=scene.children.filter(o=>o.name==='archive-hourglass-mote')
+  const glow=scene.getObjectByName('archive-portal-glow'),haze=scene.getObjectByName('archive-portal-haze')
+  const stream=scene.getObjectByName('archive-hourglass-stream')
+  const snap=()=>({b:beads.map(b=>[b.position.x,b.position.y,b.position.z,b.material.opacity]),
+    m:motes.map(m=>[m.position.x,m.position.y,m.position.z,m.material.opacity]),
+    g:glow.material.opacity,h:haze.material.opacity,s:stream.material.opacity,sy:stream.scale.y})
+  tick(1,false,false,false);const a=snap()
+  tick(2.1,false,false,false);const b=snap()
+  assert.notDeepEqual(a.b,b.b,'portal beads drift over time')
+  assert.notDeepEqual(a.m,b.m,'sand motes fall over time')
+  assert.notEqual(a.g,b.g,'portal rim glow breathes slowly')
+  assert.notEqual(a.s,b.s,'the hourglass stream is gently animated')
+  // restrained ranges: small beads on the arch, small opacity swings, no hard flashing
+  for(const p of a.b){
+    assert.ok(Math.abs(p[0])<1.15&&p[1]>.45&&p[1]<PspringTop(),'beads travel along the portal rim')
+    assert.ok(p[3]>=.1&&p[3]<=.95,'bead opacity stays gentle')
   }
-  for(const label of ['猫头鹰管理员','今日任务','星光成就墙','星光银行'])assert.ok(html.includes(label))
-  assert.deepEqual(Object.keys(s),['starBank:owl','starBank:tasks','starBank:achievements'])
+  function PspringTop(){return bankLayout.portal.top}
+  const geoSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh)s.add(o.geometry.uuid)});return s}
+  const matSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh&&o.material)s.add(o.material.uuid)});return s}
+  const g0=geoSet().size,m0=matSet().size,obj0=scene.children.length
+  for(let i=0;i<48;i++)tick(3+i*.07,false,false,i%2===0)
+  assert.equal(geoSet().size,g0,'no geometry is created per frame')
+  assert.equal(matSet().size,m0,'no material is created per frame')
+  assert.equal(scene.children.length,obj0,'no scene objects are created per frame')
+  // the night flag still drives the dark token (and makes the portal haze glow a little more)
+  for(let i=0;i<60;i++)tick(8+i*.06,false,false,true)
+  assert.ok(tick.dark()>.99,'night reaches the dark token even without a window')
+  const nightHaze=haze.material.opacity
+  for(let i=0;i<60;i++)tick(13+i*.06,false,false,false)
+  assert.ok(tick.dark()<.01,'day clears the dark token again')
+  assert.ok(nightHaze>haze.material.opacity,'night adds a faint lift to the portal haze')
 
-  // the achievement hotspot is anchored on the right-hand wall, not on the window
-  const a=s['starBank:achievements'],o=s['starBank:owl'],t=s['starBank:tasks']
-  assert.ok(a.x>W.x+W.outerHalfWidth&&a.x<bankLayout.wall.side,'achievement anchor centre is on the right wall band')
-  assert.ok(a.x-a.w/2>=W.x+W.outerHalfWidth-.02,'achievement hotspot does not creep over the window')
-  assert.ok(a.x-a.w/2<=A.x1+.01,'achievement hotspot starts at the gallery frame')
-  assert.ok(a.x+a.w/2>=A.x2-.01,'achievement hotspot reaches the right wall corner')
-  assert.ok(a.w>=3.6&&a.h>=2.5,'achievement hotspot covers the whole continuous gallery')
+  // ---- prefers-reduced-motion: freeze every animated value ----
+  const rscene=new T.Scene()
+  const rtick=buildStarBankInterior(rscene,{reducedMotion:true})
+  assert.equal(rtick.reduced,true)
+  const rbeads=rscene.children.filter(o=>o.name==='archive-portal-bead')
+  const rmotes=rscene.children.filter(o=>o.name==='archive-hourglass-mote')
+  const rglow=rscene.getObjectByName('archive-portal-glow'),rhaze=rscene.getObjectByName('archive-portal-haze')
+  const rstream=rscene.getObjectByName('archive-hourglass-stream')
+  const rsnap=()=>({b:rbeads.map(b=>[b.position.x,b.position.y,b.position.z,b.material.opacity]),
+    m:rmotes.map(m=>[m.position.x,m.position.y,m.position.z,m.material.opacity]),
+    g:rglow.material.opacity,h:rhaze.material.opacity,s:rstream.material.opacity,sy:rstream.scale.y})
+  rtick(.5,false,false,false);const r0=rsnap()
+  rtick(2.3,false,false,false);const r1=rsnap()
+  rtick(6.1,false,false,true);const r2=rsnap()
+  assert.deepEqual(r0,r1,'reduced motion: every portal / sand value is frozen')
+  for(const k of ['b','m','g','s','sy'])assert.deepEqual(r0[k],r2[k],'reduced motion: the night tick keeps '+k+' frozen')
+  assert.ok(r2.h>=r0.h,'night may only lift the static portal haze (a state change, not motion)')
+  const rg=geoSet(),rm=matSet()
+  assert.equal(rg.size,g0,'reduced scene builds the same geometry count')
+  assert.equal(rm.size,m0,'reduced scene builds the same material count')
+})
 
-  // task board & owl hotspots still cover their targets
-  const hs=s['starBank:tasks']
-  assert.ok(Math.abs(hs.x-Tb.x)<.35,'task hotspot anchor stays under the moved board')
-  assert.ok(hs.w<2.2&&hs.h<2.1,'task hotspot shrank with the board')
-  assert.ok(hs.x-hs.w/2<=Tb.x-Tb.width/2+.001&&hs.x+hs.w/2>=Tb.x+Tb.width/2-.001,'task hotspot covers the board width')
-  const anchorY=1.55+(Tb.z*sin-hs.y)/cos
-  assert.ok(anchorY-hs.h/2<=.2&&anchorY+hs.h/2>=Tb.top-.02,'task hotspot covers the board height')
-  for(const [vW,vH] of [[1280,800],[390,844]]){
-    const u=unit(vW,vH)
-    const p=screen(hs.x,anchorY,Tb.z,vW,vH)
-    assert.ok(p.x>vW*.08&&p.x<vW*.92,'task hotspot stays inside the viewport at '+vW+'×'+vH)
-    assert.ok(p.y>vH*.38&&p.y<vH*.62,'task hotspot stays in the room band at '+vW+'×'+vH)
+test('bankView keeps the agreed action order and aria labels, exposes the record book stand as 成就记录, and its three hotspots never overlap or miss their prop at either viewport',()=>{
+  const html=bankView()
+  assert.deepEqual([...html.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),
+    ['starBank:owl','starBank:tasks','starBank:achievements','outside'],'the three agreed actions + exit, in order')
+  const visible=html.replace(/<!--[\s\S]*?-->/g,'').replace(/<style>[\s\S]*?<\/style>/g,'')
+  assert.ok(visible.includes('猫头鹰管理员'))
+  assert.ok(visible.includes('今日任务'),'the daily-task label stays recognisable')
+  assert.ok(visible.includes('成就记录'),'the achievement label is now a record book stand')
+  assert.ok(!visible.includes('成就墙'),'the old "achievement wall" name is gone from the UI')
+  assert.ok(visible.includes('aria-label="和猫头鹰管理员办理星光银行"'))
+  assert.ok(visible.includes('aria-label="查看今日星光任务"'))
+  assert.ok(visible.includes('aria-label="查看星光成就"'))
+  assert.ok(html.includes('spot-owl')&&html.includes('spot-tasks')&&html.includes('spot-ach'),'label-placement helper classes exist')
+  const s=spots(html)
+  assert.equal(Object.keys(s).length,3,'three hotspot anchors in the html')
+  for(const [act,st] of Object.entries({owl:bankHotspots.owl,tasks:bankHotspots.tasks,achievements:bankHotspots.achievements})){
+    const el=s['starBank:'+act]
+    assert.ok(el,'anchor for '+act)
+    assert.ok(close(el.x,st.x,1e-4),act+' anchor x matches bankHotspots.x')
+    assert.ok(close(el.y,st.z*sin-(st.y-1.55)*cos,1e-4),act+' anchor y is derived from y/z')
+    assert.ok(close(el.w,st.w,1e-4)&&close(el.h,st.h,1e-4),act+' box size matches bankHotspots')
   }
   const owlBox=bbox(buildOwl().group),ol=bankLayout.owl
-  const owlL=ol.x+owlBox.min.x*ol.scale,owlR=ol.x+owlBox.max.x*ol.scale
-  assert.ok(o.x-o.w/2<=owlL+.05&&o.x+o.w/2>=owlR-.05,'owl hotspot covers the seated owl')
-
-  // project the three at-home boxes at both target viewports, including the 48px CSS floor
+  const it=bankLayout.counterItems
+  const owlWorld={x0:ol.x+owlBox.min.x*ol.scale,x1:ol.x+owlBox.max.x*ol.scale,
+    y0:ol.y+owlBox.min.y*ol.scale,y1:ol.y+owlBox.max.y*ol.scale,z0:ol.z+owlBox.min.z*ol.scale,z1:ol.z+owlBox.max.z*ol.scale}
+  const items={
+    tasks:{x0:it[3].x-.37,x1:it[3].x+.37,z0:it[3].z-.19,z1:it[3].z+.19,yTop:1.61,yBase:1.0},
+    achievements:{x0:it[4].x-.42,x1:it[4].x+.42,z0:it[4].z-.19,z1:it[4].z+.19,yTop:1.57,yBase:1.0}
+  }
   for(const [vW,vH] of [[1280,800],[390,844]]){
     const u=unit(vW,vH)
-    const R=[rectAt(o,vW,vH),rectAt(t,vW,vH),rectAt(a,vW,vH)]
-    for(const r of R)assert.ok(r.l>=0&&r.r<=vW&&r.t>=0&&r.b<=vH,'hotspot inside '+vW+'×'+vH)
-    const overlap=(p,q)=>p.l<q.r&&q.l<p.r&&p.t<q.b&&q.t<p.b
-    for(let i=0;i<R.length;i++)for(let j=i+1;j<R.length;j++)assert.ok(!overlap(R[i],R[j]),'hotspots stay separate at '+vW+'×'+vH)
-    // achievement box covers the entire gallery wall in screen space
-    const wallTL=screen(A.x1,A.top,-4.5,vW,vH),wallBR=screen(A.x2,A.bottom,-4.5,vW,vH)
-    assert.ok(R[2].l<=wallTL.x+.6,'gallery hotspot covers wall left edge at '+vW+'×'+vH)
-    assert.ok(R[2].r>=wallBR.x-.6,'gallery hotspot covers wall right edge at '+vW+'×'+vH)
-    assert.ok(R[2].t<=wallTL.y+.6,'gallery hotspot covers wall top at '+vW+'×'+vH)
-    assert.ok(R[2].b>=wallBR.y-.6,'gallery hotspot covers wall bottom at '+vW+'×'+vH)
-    // and its label anchor lands on the gallery wall
-    const ax=vW/2+a.x*u,ay=vH/2+a.y*u
-    assert.ok(ax>wallTL.x&&ax<wallBR.x,'achievement anchor x inside gallery wall at '+vW+'×'+vH)
-    assert.ok(ay>wallTL.y&&ay<wallBR.y,'achievement anchor y inside gallery wall at '+vW+'×'+vH)
+    const R={owl:rectAt(s['starBank:owl'],vW,vH),tasks:rectAt(s['starBank:tasks'],vW,vH),achievements:rectAt(s['starBank:achievements'],vW,vH)}
+    for(const [k,r] of Object.entries(R)){assert.ok(r.l>=0&&r.r<=vW&&r.t>=0&&r.b<=vH,k+' hotspot inside '+vW+'×'+vH);assert.ok(r.r-r.l>=44&&r.b-r.t>=44,k+' touch target is at least 44px at '+vW+'×'+vH)}
+    for(const [a,b] of [['owl','tasks'],['owl','achievements'],['tasks','achievements']])assert.ok(!overlapRect(R[a],R[b]),a+' and '+b+' hotspots stay separate at '+vW+'×'+vH)
+    // the owl box covers the owl head + chest (the face and the badge); the whole
+    // visible owl is wider than the box only at its hidden lower corners.
+    const face=owlWorld.x0+.04,faceR=owlWorld.x1-.04
+    assert.ok(R.owl.l<=screen(face,1.5,-.3,vW,vH).x+1,'owl box reaches the left side of the owl')
+    assert.ok(R.owl.r>=screen(faceR,1.5,-.3,vW,vH).x-1,'owl box reaches the right side of the owl')
+    const faceTop=screen(0,owlWorld.y1-.02,-.3,vW,vH).y
+    const chestBot=screen(0,.62,.12,vW,vH).y   // badge bottom ≈ y .82 (world) at z ≈ .15
+    assert.ok(R.owl.t<=faceTop+2,'owl box starts at the ear-tuft line at '+vW+'×'+vH)
+    assert.ok(R.owl.b>=chestBot-10,'owl box reaches down to the star badge at '+vW+'×'+vH)
+    // each counter stand's screen rect is inside its hotspot
+    for(const k of ['tasks','achievements']){
+      const I=items[k], zz=it[k==='tasks'?3:4].z
+      const xs=[I.x0,I.x1].map(x=>screen(x,1.3,zz,vW,vH).x)
+      const ys=[screen(I.x0,I.yTop,zz,vW,vH).y,screen(I.x0,I.yBase,zz,vW,vH).y]
+      const rr={l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)}
+      assert.ok(containsRect(R[k],rr,2.5),k+' hotspot covers its stand at '+vW+'×'+vH+' ('+JSON.stringify(rr)+' vs '+JSON.stringify(R[k])+')')
+    }
+    // anchor of each hotspot is close to its prop (labels sit by the stand / owl)
+    const ax=vW/2+bankHotspots.tasks.x*u
+    assert.ok(Math.abs(ax-screen(it[3].x,1.3,it[3].z,vW,vH).x)<18,'task label anchor stays near the task stand')
+    const bx=vW/2+bankHotspots.achievements.x*u
+    assert.ok(Math.abs(bx-screen(it[4].x,1.3,it[4].z,vW,vH).x)<18,'achievement label anchor stays near the book group')
   }
 })
 
-test('the bank is lamp-free, uses the pet-shop light recipe day and night, and still keeps its night sky + awake owl',()=>{
-  // pure recipes: bank === store (the normal shop daytime recipe), both day and night
+test('the bank stays lamp-free on the store-level daylight recipe day and night; night now only wakes the owl and lifts the portal haze',()=>{
   const store={sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692}
   assert.deepEqual(STORE_DAY_LIGHT,store)
   assert.deepEqual(interiorLighting('store',false),store)
   assert.deepEqual(interiorLighting('bank',false),store,'bank daytime = store recipe')
   assert.deepEqual(interiorLighting('bank',true),store,'bank night lighting is still the same bright store recipe')
   assert.deepEqual(interiorLighting('store',true),store,'store stays on its daylight recipe too')
-  // no custom bank lighting export is left behind
   assert.equal('bankLighting' in Bank,false,'the custom bankLighting overrides were removed')
-  // the bank is the only room that gets no point lamp from makeHome
   assert.equal(interiorHasLamp('bank'),false,'no bank pendant point light')
   assert.equal(interiorHasLamp('store'),true,'store keeps its (zero-intensity) lamp object as before')
   assert.equal(interiorHasLamp('home'),true,'home keeps its warm lamp')
   assert.equal(interiorHasLamp('library'),true,'library keeps its warm lamp')
-  // other rooms are untouched
-  assert.deepEqual(interiorLighting('home',false),{sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692})
+  assert.deepEqual(interiorLighting('home',false),store)
   assert.deepEqual(interiorLighting('home',true),{sun:.58,sunColor:0xb2ceff,hemi:.69,hemiSky:0x809dfc,hemiGround:null,rim:null,rimColor:null,lamp:6,background:0x454466})
   assert.equal(interiorLighting('library',false).background,0xb7d989)
   assert.equal(interiorLighting('library',true).background,0xb7d989,'library still closes at night')
 
-  // no pendant, no bank point light, no extra lights at all in the interior scene
   const scene=new T.Scene()
   const tick=buildStarBankInterior(scene)
-  assert.equal(bankLayout.pendant,false,'the pendant flag is off')
+  assert.equal(bankLayout.pendant,false)
   let lights=0,points=0
   scene.traverse(o=>{if(o.isLight)lights++;if(o.isPointLight)points++})
   assert.equal(lights,0,'buildStarBankInterior adds no lights of its own')
   assert.equal(points,0,'the bank has no pendant point light')
   const room=scene.getObjectByName('star-bank')
-  // the old cord/shade zone in mid-air is empty…
-  assert.equal(vertsIn(room,.05,.9,3.6,5.1,.05,1.2).length,0,'no cord / shade / bulb / star charm hangs in the old pendant zone')
-  // …and there is no geometry dangling in the free air above the room (only low furniture + back wall)
-  assert.equal(vertsIn(room,-6.2,6.2,2.6,4.9,-3,3.2).length,0,'nothing hangs over the room now that the pendant is gone')
-
-  const sky=scene.getObjectByName('star-bank-sky')
-  const glass=scene.getObjectByName('star-bank-window-glass')
-  const pool=scene.getObjectByName('star-bank-window-light')
-  const sun=scene.getObjectByName('star-bank-window-sun')
-  const halo=scene.getObjectByName('star-bank-window-halo')
-  const nightSky=scene.getObjectByName('star-bank-window-night')
-  assert.ok(sky&&glass&&pool&&sun&&halo&&nightSky,'big-window sky/glass/sun/moon/light-spill objects exist')
+  assert.equal(vertsIn(room,.05,.9,3.6,5.1,.05,1.2).length,0,'no cord / shade / bulb hangs over the aisle')
   const owlGroup=scene.children.find(o=>o.userData?.owl)
   assert.ok(owlGroup,'the seated owl is in the interior scene')
-  const owlState=owlGroup.userData.owl
-  const skyMean=()=>{
-    const arr=sky.geometry.attributes.color.array
-    let r=0,g=0,b=0
-    for(let i=0;i<arr.length;i+=3){r+=arr[i];g+=arr[i+1];b+=arr[i+2]}
-    const n=arr.length/3
-    return luminance([r/n,g/n,b/n])
-  }
-  // ---- daytime: bright sky, sun out, owl dozing ----
-  for(let i=0;i<24;i++)tick(i*.05,false,false,false)
-  const daySky=skyMean(),dayGlass=glass.material.color.clone(),dayPool=pool.material.color.clone()
-  assert.equal(tick.dark(),0)
-  assert.ok(daySky>.5,'daytime big-window sky is bright')
-  assert.ok(sun.visible&&halo.visible,'the sun is visible by day')
-  assert.equal(nightSky.visible,false,'stars and moon stay off by day')
-  assert.ok(owlState.eyelids.every(l=>l.visible),'daytime owl dozes with its eyelids down')
-  // ---- night: room lighting unchanged, window turns to a starry night, owl stays awake ----
-  for(let i=0;i<50;i++)tick(1.2+i*.05,false,false,true)
-  const nightSkyLum=skyMean()
-  assert.equal(tick.dark(),1,'night dark state reaches 1 for the window')
-  assert.ok(nightSkyLum<daySky*.3,'night window sky goes deep indigo')
-  assert.ok(nightSky.visible,'moon + stars come out at night')
-  assert.equal(sun.visible,false)
-  assert.equal(halo.visible,false)
-  assert.notEqual(glass.material.color.getHexString(),dayGlass.getHexString(),'glass tint shifts at night')
-  assert.ok(glass.material.opacity<.16)
-  assert.notEqual(pool.material.color.getHexString(),dayPool.getHexString(),'floor light spill shifts at night')
-  assert.ok(pool.material.opacity<.24)
-  assert.equal(owlState.eyelids.filter(l=>l.visible).length,0,'night owl is awake (lids up) even though the room stays bright')
-  assert.ok(owlState.rims.every(r=>r.visible),'night owl eyes are open')
-  // tick never creates geometry/material while switching day/night
+  const ud=owlGroup.userData.owl
+
+  for(let i=0;i<30;i++)tick(i*.05,false,false,false)
+  assert.equal(tick.dark(),0,'daytime dark token is 0')
+  assert.ok(ud.eyelids.every(l=>l.visible),'daytime owl dozes with its eyelids down')
+  assert.equal(ud.globes.filter(g=>g.visible).length,0,'daytime iris stack tucked behind the lids')
+  const hazeMesh=scene.getObjectByName('archive-portal-haze')
+  const hazeBase=t=>.07+.05*Math.sin(t*.72+.8)
+
+  for(let i=0;i<50;i++)tick(1.5+i*.05,false,false,true)
+  assert.equal(tick.dark(),1,'night dark token reaches 1 (no window, still the night state)')
+  assert.equal(ud.eyelids.filter(l=>l.visible).length,0,'night owl is awake (lids up) though the room stays bright')
+  assert.ok(ud.rims.every(r=>r.visible),'night owl eyes are open')
+  const tNight=1.5+49*.05
+  assert.ok(hazeMesh.material.opacity-hazeBase(tNight)>.025,'night adds a faint lift to the portal haze (residual '+(hazeMesh.material.opacity-hazeBase(tNight)).toFixed(3)+')')
   const geoSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh)s.add(o.geometry.uuid)});return s}
   const matSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh&&o.material)s.add(o.material.uuid)});return s}
-  const g0=geoSet(),m0=matSet()
-  // back to day: sky wakes up again, sun returns, owl dozes again
+  const g0=geoSet().size,m0=matSet().size
   for(let i=0;i<70;i++)tick(4+i*.05,false,false,false)
-  assert.equal(tick.dark(),0)
-  assert.ok(sun.visible&&!nightSky.visible)
-  assert.ok(Math.abs(skyMean()-daySky)<1e-4)
-  assert.equal(owlState.eyelids.filter(l=>l.visible).length,2,'daytime owl dozes again')
-  assert.equal(geoSet().size,g0.size,'no geometry created per frame by the window update')
-  assert.equal(matSet().size,m0.size,'no material created per frame by the window update')
+  assert.equal(tick.dark(),0,'day clears the dark token')
+  assert.ok(Math.abs(hazeMesh.material.opacity-hazeBase(4+69*.05))<.012,'day removes the night haze lift again')
+  assert.equal(ud.eyelids.filter(l=>l.visible).length,2,'daytime owl dozes again')
+  assert.equal(geoSet().size,g0,'no geometry created per frame by day/night')
+  assert.equal(matSet().size,m0,'no material created per frame by day/night')
 })
+
 
 test('the beak is a bigger, sharper, forward-hooked bird bill with a soft upper highlight; eyes, lids and tufts stay put',()=>{
   const owl=buildOwl({zzz:false})
@@ -447,6 +461,48 @@ test('the beak is a bigger, sharper, forward-hooked bird bill with a soft upper 
   const headPos=vec(ud.head),eyePos=vec(ud.eyes[0])
   assert.ok(Math.abs(headPos.y-1.85)<.02,'head centre stays at y≈1.85 for the window anchor')
   assert.ok(Math.abs(eyePos.y-1.885)<.03,'eye line stays at y≈1.885 for the window anchor')
+
+  // ---- dark bank bow tie + gold star badge coexist without covering each other ----
+  assert.ok(ud.bowtie?.isGroup,'a dark bank bow tie group exists')
+  assert.ok(ud.bowStar?.isMesh,'the bow tie carries its tiny gold star button')
+  const bowColors={}
+  ud.bowtie.traverse(o=>{if(o.isMesh){const k=o.material.color.getHexString();bowColors[k]=(bowColors[k]||0)+1}})
+  assert.ok(bowColors['2b3358']>=2,'two deep-indigo bow tie wings')
+  assert.ok(bowColors['1f5a57']>=1,'a deep-teal knot')
+  assert.ok(bowColors['1d2543']>=2,'two darker ribbon tails')
+  assert.equal(bowColors['ffd766'],1,'exactly one small gold star button on the bow tie (its own gold, not the badge token)')
+  for(const c of ['ffbb21','fff6e2','f3a23c','ffffff','ffb42b','ffd052','2a1815','ffb19f'])assert.ok(!bowColors[c],'bow tie never uses the protected eye / beak / badge / lid token '+c)
+  const bowBox=bbox(ud.bowtie)
+  assert.ok(bowBox.min.y>1.2&&bowBox.max.y<1.6,'bow tie sits at the collar, below the beak')
+  assert.ok(bowBox.max.x-bowBox.min.x>.45&&bowBox.max.x-bowBox.min.x<.95,'bow tie is small and neat')
+  assert.ok(bowBox.min.z>.55,'bow tie sits in front of the chest')
+  const badgeBox=new T.Box3()
+  ud.torso.traverse(o=>{if(o.isMesh&&['ffbb21','fff0b0','fff3b4'].includes(o.material.color.getHexString()))badgeBox.expandByObject(o)})
+  ud.torso.updateMatrixWorld(true)
+  assert.ok(badgeBox.max.y<=bowBox.min.y+.02,'the gold star badge stays fully below the bow tie (badge top '+badgeBox.max.y.toFixed(3)+' ≤ bow bottom '+bowBox.min.y.toFixed(3)+')')
+  assert.equal(badgeBox.intersectsBox(bowBox),false,'bow tie and star badge do not overlap in 3D')
+  assert.ok(badgeBox.min.y>.6&&badgeBox.max.y<1.2,'star badge remains pinned on the chest')
+  // ---- layered wing plumage: 3–4 staggered feather blades per wing, subtle cream-to-cream tones ----
+  assert.ok(Array.isArray(ud.wingFeathers)&&ud.wingFeathers.length>=6,'layered wing feathers are exposed (got '+ud.wingFeathers.length+')')
+  assert.equal(ud.wingFeathers.length,8,'four feather blades per wing')
+  const featherColors=[...new Set(ud.wingFeathers.map(f=>f.material.color.getHexString()))]
+  assert.ok(featherColors.length>=3,'at least three cream tones give subtle light/dark layering')
+  const fl=featherColors.map(h=>luminance(new T.Color('#'+h).toArray())).sort((a,b)=>a-b)
+  assert.ok(fl[fl.length-1]-fl[0]>.015,'feather layers differ subtly in brightness')
+  for(const f of ud.wingFeathers){
+    assert.equal(f.geometry.type,'ExtrudeGeometry','wing feather is a shaped blade')
+    assert.equal(f.name,'owl-wing-feather')
+    assert.ok(!['f3a23c','ffbb21','ffffff','fff6e2','ffb42b','ffd052','2a1815','ffb19f'].includes(f.material.color.getHexString()),'wing feathers use their own cream tones, not a protected eye/bow/badge token')
+  }
+  for(const [i,w] of ud.wings.entries()){
+    const f=w.children.filter(c=>c.isMesh&&c.name==='owl-wing-feather')
+    assert.ok(f.length>=3,'wing '+i+' has at least three feather blades (got '+f.length+')')
+    const lengths=f.map(c=>{c.geometry.computeBoundingBox();const b=c.geometry.boundingBox;return b.max.y-b.min.y}).sort((a,b)=>a-b)
+    assert.ok(lengths[lengths.length-1]>lengths[0]*1.4,'feather blades are staggered in length')
+    const wb=bbox(w)
+    assert.ok(wb.max.y-wb.min.y>.45,'wing keeps a real shoulder-to-tip height')
+    assert.ok(new Set(f.map(c=>c.material.color.getHexString())).size>=3,'each wing mixes at least three tones')
+  }
 
   // ---- the new beak: larger than the old cone (0.29 wide x 0.25 long), pointed, hooked ----
   const beak=ud.beak

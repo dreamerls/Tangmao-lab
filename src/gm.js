@@ -5,7 +5,7 @@ import {xpThresholds, xpLimit, playerRank, today} from './game.js'
 import {gmAdjustStars} from './starBank.js'
 import './gm.css'
 
-export const GM_PASSCODE = 'qwer'
+export const GM_PASSCODE = 'whosyourdaddy'
 const MAX_LEVEL = xpThresholds.length
 const MAX_COINS = 9999999
 

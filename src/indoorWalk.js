@@ -27,10 +27,9 @@ const plans={
     [2.02,3.27,3.05,4.46],[2.08,6.21,3.88,4.36] // foot of the spiral stairs
   ],
   bank:[
-    [-2.5,2.9,1.55,4.05],                       // central aisle from the door
-    [-5.65,5.85,1.55,3.95],                     // lane in front of the curved counter
-    [-5.65,-2.42,-1.85,3.95],                   // left wing, kept clear of the task board by the counter
-    [3.55,5.85,-1.9,3.95]                       // right wing: arched achievement window
+    [-5.65,5.85,2.0,3.95],                      // lane in front of the centred curved counter
+    [-5.65,-2.85,-1.85,3.95],                   // left wing, around the counter's left end
+    [2.85,5.85,-1.85,3.95]                      // right wing, around the counter's right end
   ]
 }
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n))

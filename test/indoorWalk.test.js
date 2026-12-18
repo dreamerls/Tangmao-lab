@@ -35,22 +35,23 @@ test('floor excludes solid furniture, the cashier, the elf, stairs and walls',()
     home:[[-5.76,-2.7],[-3,-3.81],[.93,-1.8],[-.69,-1.73],[-5.8,1.9],[5,-4],[6.7,.62],[5.83,3.07],[3.9,2.55]],
     store:[[0,-.47],[0,-1.8],[5.53,1.72],[-5.53,1.72],[5.4,-3.82]],
     library:[[-5,1.67],[-4.55,3.5],[-2.7,-3.45],librarySpots.elf,[5.13,1.14],[3.1,1.52]],
-    bank:[[1.25,.5],[1.25,-.42],bankSpots.tasks,bankSpots.achievements,bankSpots.piggy,[0,4.5],[2,.5],[-4.9,-2.2]]
+    bank:[[1.25,.5],[0,-.42],bankSpots.tasks,bankSpots.achievements,[0,1.65],[0,4.5],[2,.5],[-4.9,-2.2]]
   })){
     for(const point of [...points,[0,5],[0,-5],[8,0],[-8,0]])assert.equal(indoorFloor(room,...point),false)
   }
 })
 
 test('the star bank room keeps the central aisle and both wings open',()=>{
-  for(const p of [bankSpots.girl,bankSpots.pet,bankSpots.left,bankSpots.right,[.15,2.5],[.15,1.8],[-3.3,-1.2],[4.4,-1.2],[0,3]]){
+  for(const p of [bankSpots.girl,bankSpots.pet,bankSpots.left,bankSpots.right,[.15,2.5],[.15,2.2],[-3.3,-1.2],[4.4,-1.2],[0,3],[-3.3,.4],[3.3,.4]]){
     assert.ok(indoorFloor('bank',...p),'walkable bank point '+p)
   }
-  // The curved counter, owl, task board, medal wall and jar shelf are solid.
-  for(const p of [[1.25,.4],[1.25,-.42],bankSpots.tasks,bankSpots.achievements,bankSpots.piggy,[3.3,.4],[.2,-1.6],[-5.8,3.4],[6.2,.4]]){
+  // The centred curved counter (with the two countertop stands), owl and the
+  // back archive wall are solid; the old side counter spots are walkable wings now.
+  for(const p of [[1.25,.4],[0,-.42],bankSpots.tasks,bankSpots.achievements,[.15,1.7],[.2,-1.6],[-5.8,3.4],[6.2,.4],[0,4.05]]){
     assert.equal(indoorFloor('bank',...p),false,'solid bank point '+p)
   }
   for(const from of [bankSpots.girl,[.15,2.2],[-3.35,2.55],[4.25,2.6]]){
-    for(const to of [[.15,1.8],bankSpots.left,bankSpots.right,bankSpots.girl]){
+    for(const to of [[.15,2.2],bankSpots.left,bankSpots.right,bankSpots.girl]){
       const path=indoorPath('bank',{x:from[0],z:from[1]},{x:to[0],z:to[1]})
       assert.ok(path.length,'no bank route from '+from+' to '+to)
       let a={x:from[0],z:from[1]}

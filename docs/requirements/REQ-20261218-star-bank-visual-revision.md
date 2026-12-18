@@ -5,6 +5,7 @@
 > 需求状态：已确认（2026-12-18，用户回复“确认”）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果、实现事实与差异见第 6 节
 > 2026-12-18 室内第二轮修订：见 `docs/requirements/REQ-20261218-star-bank-interior-v2.md`；本文件 §6 中室内布局/灯光/奖章/储蓄罐/喙/星徽等为第一轮历史记录，实际以新 REQ 与当前源码为准（外部地形/建筑部分仍有效）。
+> 2026-12-18 第三轮“时间档案室”修订：见 `docs/requirements/REQ-20261218-star-bank-archive-room.md`；室内（无窗档案室/居中柜台/8 件摆台/领结翼羽）、星光语音（全部关闭）、剩余时间加号与 GM 口令均以第三轮 REQ 与当前源码为准，本文件 §6 相关旧描述仅作历史；外部东岸/建筑/屋顶仍有效。
 > 风险等级：L3（东岸海岸线/可行走区域改造 + 银行建筑与室内视觉重做）
 > 关联：`REQ-20261217-star-bank.md`（主需求）、`docs/03-视觉风格约束.md` §10、`docs/01-功能描述文档.md` §11、`docs/08-测试与验收.md`
 
@@ -79,7 +80,7 @@
 
 > 本节记录已完成的实现事实、验证证据与和确认单的差异；不改变第 2–4 节已确认的范围。除下列视觉/地形/室内/猫头鹰改动外，星光银行规则、奖励、流水、任务/成就配置、每日限兑、存档字段、本地键、面板/引导/GM/提示音流程均未改动（本次未提交 diff 仅涉及 `src/terrain.js`、`src/starBankScene.js`、`src/starBankInterior.js`、`src/beach.js`、`src/home.js`、`src/journey.js`、`src/atlas.js`、`src/indoorWalk.js` 与对应测试）。
 
-> **历史说明**：本节室内布局/灯光/奖章/储蓄罐/喙/星徽为第一轮视觉修订的历史记录；第二轮室内修订（居中大窗、右后整面成就墙、左后 8 罐、无吊灯 + 商店级光照、新喙、星徽下移）见 `REQ-20261218-star-bank-interior-v2.md`，实际以新 REQ 与当前源码为准；东岸地形与建筑外观部分仍有效。
+> **历史说明**：本节室内布局/灯光/奖章/储蓄罐/喙/星徽为第一轮视觉修订的历史记录；第二轮室内修订（居中大窗、右后整面成就墙、左后 8 罐、无吊灯 + 商店级光照、新喙、星徽下移）见 `REQ-20261218-star-bank-interior-v2.md`；第三轮“时间档案室”修订（无窗、居中柜台/8 件摆台、档案柜/拱门/挂钟、领结翼羽、星光 TTS 关闭、加号、GM 口令）见 `REQ-20261218-star-bank-archive-room.md`，实际以第三轮 REQ 与当前源码为准；东岸地形与建筑外观部分仍有效。
 
 ### 6.1 实际实现（关键数值）
 
@@ -94,8 +95,8 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | 第一轮验收时为 **495 项全部通过、35 个测试文件**；第二轮室内修订后为 **496 项全部通过、35 个测试文件**（`starBankInteriorRevision.test.js` 6→7 项；以实际 `npm test` 为准，见新 REQ §6）。`starBankScene.test.js` 9 项、`journey.test.js` 122、`indoorWalk.test.js` 12 项保持通过。 |
-| 构建 | 眼周改为奶油色 `0xffe6bd` 后，Lead 重新运行 `npm test`（第一轮时 **495 / 495**；第二轮后 **496 / 496**）与 `npm run build`、`npm run build:site`，均成功；第一轮产物 `dist/index.html` 约 1.64 MB、`play/index.html` 约 1.42 MB。第二轮最新构建见新 REQ §6.2。产物内含 `star-bank-roof`/`star-bank-sky`/`owl-eye-rim` 与新眼周色，说明构建已包含新屋顶/室内/奶油色眼周。 |
+| 自动化测试 | 第一轮验收时 **495 项 / 35 个文件**；第二轮后 **496 项 / 35 个文件**；第三轮“时间档案室”后 **506 项 / 36 个文件**（新增 `test/starBankPolish.test.js` 6 项等；以实际 `npm test` 为准，见 `REQ-20261218-star-bank-archive-room.md` §6）。第三轮后 `starBankScene.test.js` 10、`starBankInteriorRevision.test.js` 9、`starBankView.test.js` 14、`journey.test.js` 122、`indoorWalk.test.js` 12 项通过。 |
+| 构建 | 眼周改为奶油色 `0xffe6bd` 后，Lead 重新运行 `npm test`（第一轮 **495 / 495**；第二轮 **496 / 496**；第三轮后 **506 / 506**）与 `npm run build`、`npm run build:site`，均成功；第一轮产物 `dist/index.html` 约 1.64 MB、`play/index.html` 约 1.42 MB。第三轮最新构建与截图见 `REQ-20261218-star-bank-archive-room.md` §6.2。产物内含 `star-bank-roof`/`star-bank-sky`/`owl-eye-rim` 与新眼周色，说明构建已包含新屋顶/室内/奶油色眼周。 |
 | 截图 | `/tmp/star-v2-exterior/`：`01-map-1280x800.png`、`02-bank-arrival-1280x800.png`、`03-bank-front-left-1280x800.png`、`04-bank-east-cape-1280x800.png`、`05-bank-night-1280x800.png`、`06-map-390x844.png`、`07-bank-arrival-390x844.png`；`/tmp/star-v2-interior/`：`1280x800-day.png`、`1280x800-night.png`、`390x844-day.png`、`390x844-night.png`、`window-closeup-1280.png`、`taskboard-closeup-1280.png`、`owl-day-doze-1280.png`、`owl-night-awake-1280.png`、`owl-night-blink-1280.png`、`ext-window-owl-awake.png` 等。眼周改色后 Lead 补拍 `/tmp/star-v2-lead/night-owl-wake-1280.png`（及局部 `night-owl-wake-crop2.png`），并在最新静态构建上复验地图→到店→进门→三处热点（任务/成就/猫头鹰）→出门，页面错误 0。截图均为验收临时产物，未纳入仓库。 |
 | 开发服务 | 验收曾用临时 Vite/静态服务（`/tmp/star-v2-interior/vite-5175.log`、`/tmp/star-v2-exterior/http.log`）；当前用最新构建在 5175 静态服务复验，并重启 5173 Vite 开发服务供用户刷新验收。 |
 | HarmonyOS 真机 | **未做 / 待验收**（本轮无 HAP 构建、安装或真机记录）。 |
@@ -104,7 +105,7 @@
 
 - 窗两侧奖章实际为**各 4 枚、共 8 枚**（在确认的“3–4 枚”范围内），左右高度错落、不排成对称网格。
 - 任务看板位置定为 `[-1.68,-.2]`、旋转 `rotY=.3`（朝向入口），宽 1.3、顶部 1.69（比旧 2.4×2.05 大木牌缩小）；仅占位图形，无任务文字/数字。
-- **猫头鹰眼周颜色**：实施中先为深色，后在收尾时按“避免眼镜感”改为奶油色 `0xffe6bd`（`starBankInterior.js`）；随后已重新构建、`npm test` 495 通过（第二轮室内修订后为 496 项），并用最新构建补拍 1280×800 夜景（`/tmp/star-v2-lead/night-owl-wake-1280.png`）和复验三处热点。15:08–15:10 的旧截图可能仍显示深色眼周，以当前源码与最新构建为准。
+- **猫头鹰眼周颜色**：实施中先为深色，后在收尾时按“避免眼镜感”改为奶油色 `0xffe6bd`（`starBankInterior.js`）；随后已重新构建、`npm test` 495 通过（第二轮 496、第三轮 506 项），并用最新构建补拍 1280×800 夜景（`/tmp/star-v2-lead/night-owl-wake-1280.png`）和复验三处热点。15:08–15:10 的旧截图可能仍显示深色眼周，以当前源码与最新构建为准。
 - 圆拱窗为“右侧后墙”定位（`x=4.82,z=-4.46`），后墙储蓄罐保留在 `[1.25,-4.18]`；窗外为程序化景观（薄荷山丘/云/太阳/月亮星点），不是外部贴图。
 - 猫头鹰闭眼时 `rims` 隐藏、不再有“深色圆框”；闭眼由 `#fff6e2` 上眼睑 + `#6b3a27` 半弧睫毛表达。`starBankScene.test.js` 对 `fff6e2` 眼睑与 `state.open` 的断言仍通过；`starBankInteriorRevision.test.js` 追加眼睛前移、眼睑尺寸、睫毛弧、耳羽、热区、光照断言。
 - 第一版旧数值（台地 9.0×6.6、4.2×3.0、旧落点 `[20.55,3.12]`、旧 `starPad/onPad/starPadTop`、旧净距 3.66/3.07/1.50/3.1–3.2、旧 `star-shelf-*`/短径）已作废；以本文与更新后的 `docs/03/05` 为准。原 `REQ-20261217` 的决策文字不改，仅加顶部与实施备注指向本修订。

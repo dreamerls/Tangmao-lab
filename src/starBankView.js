@@ -15,7 +15,8 @@
 //   - 动作名：
 //       任务弹窗 / 任务页：taskStart:<id>、taskFinish:<id>；锁定页：taskCancel、taskFinish:<id>
 //       银行页签/筛选：starBank:tasks|ach-all|ach-todo|ach-done|exchange|ledger
-//       成就确认：starAchieve:<id>；兑换：starRedeem:<5|10|15>；关闭：exit；朗读：say
+//       成就确认：starAchieve:<id>；兑换：starRedeem:<5|10|15>；关闭：exit
+//   - 星光视图不再渲染朗读按钮，也不触发任何语音；read 仍照常返回（只作无障碍/测试用途）。
 //   - 锁定页不含 exit/close，也不含任何倒计时元素；接线时请在锁定期间屏蔽遮罩点击 / Esc / playClock。
 
 import {i, ib, button, big} from './views.js'
@@ -197,7 +198,6 @@ export function starTasksView(s) {
   const summary = dailySummary(sbOf(s))
   const html = '<section role="dialog" aria-modal="true" aria-label="今日星光任务" class="panel sb-panel sb-tasks-panel" data-star-view="tasks">' +
     '<header><h2>' + i('star') + '今日星光任务</h2><div class="tools">' +
-      ib('say', 'speak', '读给我听', 'listen') +
       ib('exit', 'close', '关闭', 'close') +
     '</div></header>' +
     '<div class="content">' +
@@ -680,7 +680,6 @@ export function starBankView(s, section, playState, day) {
   const html = '<section role="dialog" aria-modal="true" aria-label="星光银行" class="panel sb-panel sb-bank-panel" data-star-view="bank" data-star-section="' + active + '">' +
     '<header><h2>' + i('bank') + '星光银行</h2><div class="tools">' +
       '<span class="balance sb-balance" aria-label="星光余额 ' + balance + ' 颗"><span class="sb-balance-icon" aria-hidden="true">' + i('star') + '</span><b>' + balance + '</b><span class="sb-balance-unit">星光</span></span>' +
-      ib('say', 'speak', '读给我听', 'listen') +
       ib('exit', 'close', '关闭', 'close') +
     '</div></header>' +
     '<div class="content">' + bankTabsHtml(active) +

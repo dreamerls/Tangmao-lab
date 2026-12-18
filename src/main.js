@@ -87,7 +87,11 @@ const family=familyPanel(playLimit,{
   onStarSettings:()=>starSettings.open('tasks'),
   onStarExchange:()=>openRestExchange()
 })
-const playClock=createPlayClock()
+const playClock=createPlayClock({onAddTime:()=>{
+  // 已经有原生对话框（家长后台 / 兑换窗口 / 确认框等）打开时，不重复弹出兑换。
+  if(document.querySelector('dialog[open]'))return
+  openRestExchange()
+}})
 const taskLockKey='paw.public.taskLock.v1'
 let taskLock=null,onboardingBusy=false
 ensureStarBankDay()
@@ -246,7 +250,7 @@ async function finishStarTaskFlow(taskId){
   else show('starTasks','',false)
   play('starEarn')
   burst('star',8)
-  message('任务完成！星光 +'+result.reward,'star',2400,'任务完成啦，星光 +'+result.reward+'！')
+  message('任务完成！星光 +'+result.reward,'star',2400)
 }
 
 async function confirmAchievementFlow(achievementId){
@@ -281,7 +285,7 @@ async function confirmAchievementFlow(achievementId){
   if(result.rewarded){
     play('starEarn')
     burst('star',10)
-    message('成就达成！星光 +'+result.reward,'star',2500,'成就达成啦，星光 +'+result.reward+'！')
+    message('成就达成！星光 +'+result.reward,'star',2500)
   }else{
     play('collect')
     const progress=result.progress||0, target=result.target||1
@@ -349,7 +353,7 @@ async function redeemStarTime(minutes,{quiet=false}={}){
   burst('star',10)
   if(page==='starBank')show('starBank',sub,false)
   else if(page==='starTasks')show('starTasks','',false)
-  if(!quiet)message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2700,'兑换成功，今天增加 '+minutes+' 分钟游玩时间。')
+  if(!quiet)message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2700)
   return {ok:true,...result}
 }
 
@@ -402,7 +406,7 @@ function openRestExchange(){
         const result=await redeemStarTime(minutes,{quiet:true})
         if(result.ok){
           close()
-          message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2800,'兑换成功，今天增加 '+minutes+' 分钟游玩时间。')
+          message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2800)
         }else{
           render(result.error||'兑换没有成功，请稍后再试。',true)
         }
@@ -590,8 +594,8 @@ function show(pageName='',section='',speak=true){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='home'
     action.innerHTML=bankView()
-    read='欢迎来到星光银行！点猫头鹰、任务木牌或成就墙看看吧。'
-    if(speak&&current!=='bank')say(read)
+    read='欢迎来到星光银行！点猫头鹰、任务摆台或成就书看看吧。'
+    // 星光银行相关页面一律不自动朗读（保留 read 文本，供无障碍 / 测试使用）。
     return
   }
   if(['starTasks','taskLock','starBank'].includes(page)){
@@ -602,7 +606,6 @@ function show(pageName='',section='',speak=true){
     action.innerHTML=''
     game.dataset.mode='dialog'
     read=detail.read
-    if(speak)say(read)
     return
   }
   if(page==='library'){
@@ -1015,6 +1018,7 @@ function travel(k){
       if(!s.blessing.surprise){alreadyPrayed();return}
       message('星光蝶在等你','starwing',2100,'跟着星光蝶去找宝藏吧！')
     }else if(k==='mist'&&playerRank(s).level>=30)message('雾散啦！','islands',1700,'雾散啦！点一下桥，去岛外看看吧！')
+    else if(k==='bank')message(point.name+'到啦！',point.icon,1750) // 星光银行到站提示不朗读
     else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)
     play('open')
   },true)
@@ -1116,7 +1120,8 @@ function run(value,confirmed=false){
     if(act==='taskCancel'||value==='exit'){
       if(confirmed){cancelTaskLockFlow();return}
       toast.classList.remove('show')
-      askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true))
+      // 星光任务取消确认全程静默（不朗读、不显示「再听一遍」），与其它确认框互不影响。
+      askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true),{speak:false})
       return
     }
     if(act!=='taskFinish')return
@@ -1380,6 +1385,8 @@ function run(value,confirmed=false){
       if(page==='basket'&&ingredients.includes(k)){play('bubble');say(names[k]+'。')}
       break
     case 'say':
+      // 星光银行相关房间 / 页面不触发语音（防御旧入口残留的 say 动作）。
+      if(room==='bank'||['bank','starTasks','taskLock','starBank'].includes(page))break
       if(!s.sound){s.sound=true;configureAudio(s);commit()}
       say(read)
       break

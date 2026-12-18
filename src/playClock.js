@@ -7,21 +7,37 @@ import './playClock.css'
 // update(state, visible) is driven by main.js#syncLimit, once per playLimit tick.
 // The whole widget lives at the end of <body> as a manual popover, so it sits in
 // the browser's top layer above page masks and panels.
-export function createPlayClock() {
+// onAddTime（可选）：chip 旁小 ＋ 按钮的回调，用来打开星光兑换窗口；
+// 不传时不会渲染该按钮。按钮在 root 内，随 update(state, show) 一起隐藏。
+export function createPlayClock({onAddTime} = {}) {
+  const canAddTime = typeof onAddTime === 'function'
   const root = document.createElement('div')
   root.className = 'play-clock'
   root.hidden = true
   const hasPopover = typeof root.showPopover === 'function'
   if (hasPopover) root.setAttribute('popover', 'manual')
   root.innerHTML =
-    '<span class="play-clock-chip" role="timer" aria-live="off">' + icon('clock') +
-      '<span class="play-clock-text"></span></span>' +
+    '<div class="play-clock-row">' +
+      '<span class="play-clock-chip" role="timer" aria-live="off">' + icon('clock') +
+        '<span class="play-clock-text"></span></span>' +
+      (canAddTime
+        ? '<button type="button" class="play-clock-add" aria-label="用星光兑换游玩时间" title="用星光兑换游玩时间">' +
+            '<span class="play-clock-add-face" aria-hidden="true">＋</span></button>'
+        : '') +
+    '</div>' +
     '<div class="play-bubble" role="status" aria-live="polite" hidden></div>'
   document.body.append(root)
 
   const chip = root.querySelector('.play-clock-chip')
   const label = root.querySelector('.play-clock-text')
   const bubble = root.querySelector('.play-bubble')
+  const addButton = root.querySelector('.play-clock-add')
+  if (addButton) {
+    addButton.addEventListener('click', ev => {
+      ev.stopPropagation()
+      onAddTime()
+    })
+  }
 
   let key = ''
   let stage = -1
