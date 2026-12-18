@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {
   createStarBank, saveAchievements, completeTask, confirmAchievement,
-  gmAdjustStars, redeemStars, listAchievements, listLedger, REDEEM_OPTIONS
+  gmAdjustStars, redeemStars, manualAdjustStars, listAchievements, listLedger, REDEEM_OPTIONS
 } from '../src/starBank.js'
 import {nameOf} from '../src/profile.js'
 import {
@@ -56,6 +56,15 @@ function redeemTags(html) {
   return [...html.matchAll(/<button[^>]*data-act="(starRedeem:\d+)"/g)].map(match => buttonTag(html, match[1]))
 }
 
+function ledgerRowOf(html, id) {
+  const marker = 'data-ledger-id="' + id + '"'
+  const index = html.indexOf(marker)
+  if (index < 0) return ''
+  const start = html.lastIndexOf('<li', index)
+  const end = html.indexOf('</li>', index)
+  return start >= 0 && end >= 0 ? html.slice(start, end + '</li>'.length) : ''
+}
+
 // icon() 每次调用会生成新的 pawN- 渐变 id，比较两次渲染结果前先抹平 id 差异。
 const signature = html => html.replace(/paw\d+-/g, 'paw-')
 
@@ -77,6 +86,8 @@ test('exports sections and tabs and normalizes entry aliases without throwing', 
     ['兑换时间', 'starBank:exchange'],
     ['星光流水', 'starBank:ledger']
   ])
+  // 星光成就统一用小奖章 medal；其它页签图标不变。
+  assert.deepEqual(STAR_BANK_TABS.map(tab => tab.icon), ['star', 'medal', 'clock', 'book'])
   assert.equal(normalizeStarBankSection(undefined), 'tasks')
   assert.equal(normalizeStarBankSection(''), 'tasks')
   assert.equal(normalizeStarBankSection('owl'), 'tasks')
@@ -141,6 +152,10 @@ test('task popup shows name, desc, reward and status; both actions switch to a d
   assert.ok(!view.html.includes('已做完'))
   assert.ok(view.html.includes('data-act="starBank:tasks"'), 'link to bank')
   assert.ok(view.html.includes('data-act="starBank:ach-all"'), 'link to achievements')
+  const achLink = buttonHtml(view.html, 'starBank:ach-all')
+  assert.ok(achLink.includes('i-medal') && achLink.includes('看星光成就'), '看星光成就入口应使用小奖章')
+  assert.ok(!achLink.includes('i-starwing'), '看星光成就入口不应再用蝴蝶')
+  assert.ok(buttonHtml(view.html, 'starBank:tasks').includes('i-bank'))
   checkRead(view.read)
   assert.ok(view.read.includes('0 / 3'))
   for (const task of sb.daily.tasks) assert.ok(view.read.includes(task.name))
@@ -293,7 +308,7 @@ test('bank panel renders four tabs, marks the active one and reuses the task lis
   const s = player(sb)
 
   const view = starBankView(s) // 缺省 section = tasks
-  assert.match(view.html, /<section role="dialog" aria-modal="true" aria-label="星光银行"/)
+  assert.match(view.html, /<section role="dialog" aria-modal="true" aria-label="星光时间银行"/)
   assert.ok(view.html.includes('data-star-section="tasks"'))
   assert.ok(view.html.includes('aria-label="星光余额 0 颗"'))
   assert.ok(signature(view.html).includes(signature(starTaskList(s))))
@@ -319,6 +334,10 @@ test('bank panel renders four tabs, marks the active one and reuses the task lis
       assert.equal(attr(tag, 'aria-selected'), otherSection === section ? 'true' : 'false', otherAction + ' aria-selected')
       assert.equal(tag.includes('chosen'), otherSection === section, otherAction + ' chosen class')
     }
+    // 每个页面里的「星光成就」页签都用小奖章（不再用蝴蝶）。
+    const achTab = buttonHtml(current.html, 'starBank:ach-all')
+    assert.ok(achTab.includes('i-medal') && achTab.includes('<span>星光成就</span>'), 'ach tab icon')
+    assert.ok(!achTab.includes('i-starwing'), 'ach tab should not use starwing')
     checkRead(current.read)
   }
 
@@ -394,6 +413,9 @@ test('achievement filters call listAchievements and only render matching cards',
     const view = starBankView(s, section, null, D1)
     const ids = [...view.html.matchAll(/data-achievement-id="([^"]+)"/g)].map(match => match[1])
     assert.deepEqual(ids, expected[section], section + ' cards')
+    // 成就相关页面不再出现蝴蝶 starwing；页签/卡片/空态都用小奖章 medal。
+    assert.ok(view.html.includes('i-medal'), section + ' 应使用小奖章')
+    assert.ok(!view.html.includes('i-starwing'), section + ' 不应再使用蝴蝶')
     // 筛选按钮带 aria-pressed，仅当前项为 true；标题里的计数与 listAchievements 一致。
     const pressed = [...view.html.matchAll(/<button[^>]*data-act="(starBank:ach-[a-z]+)"[^>]*aria-pressed="(true|false)"/g)]
       .map(match => [match[1], match[2]])
@@ -417,6 +439,8 @@ test('achievement filters call listAchievements and only render matching cards',
   assert.ok(empty.html.includes('还没有完成的成就'))
   assert.ok(!empty.html.includes('data-achievement-id='))
   assert.ok(empty.html.includes('aria-pressed="true"'))
+  assert.ok(empty.html.includes('i-medal'), '成就空状态使用小奖章')
+  assert.ok(!empty.html.includes('i-starwing'), '成就空状态不再用蝴蝶')
   checkRead(empty.read)
 
   // 全部完成时，「未完成」页为空态：把成就池临时换成都已完成的单次成就。
@@ -435,6 +459,12 @@ test('achievement cards show stars, progress, completion records and per-state b
   const sb = customState()
   const s = player(sb)
   let html = starBankView(s, 'ach-all', null, D1).html
+  for (const a of CUSTOM_ACHIEVEMENTS) {
+    const iconCard = cardOf(html, a.id)
+    assert.ok(iconCard.includes('class="sb-ach-medal"'), a.id + ' 奖章位')
+    assert.ok(iconCard.includes('i-medal'), a.id + ' 应使用小奖章')
+    assert.ok(!iconCard.includes('i-starwing'), a.id + ' 不应再用蝴蝶')
+  }
 
   // 单独成就（进行中）：1 星、确认完成、可点。
   let card = cardOf(html, 'a_single')
@@ -813,6 +843,12 @@ test('ledger lists newest first with time, source label, signed amount and balan
   assert.ok(achView.html.includes('第一次成就'))
   assert.ok(achView.html.includes('<b>+9</b> 星光'))
   assert.ok(achView.html.includes('余额 9'))
+  const achEntry = achSb.ledger[0]
+  const achRow = ledgerRowOf(achView.html, achEntry.id)
+  assert.ok(achRow.includes('data-source="achievement"'))
+  assert.ok(achRow.includes('i-medal'), '成就奖励流水来源使用小奖章')
+  assert.ok(!achRow.includes('i-starwing'), '成就奖励流水来源不再用蝴蝶')
+  assert.ok(!achView.html.includes('i-starwing'))
   checkRead(achView.read)
 
   // 空流水：空态 + 可朗读说明。
@@ -821,6 +857,198 @@ test('ledger lists newest first with time, source label, signed amount and balan
   assert.ok(!empty.html.includes('data-ledger-id='))
   checkRead(empty.read)
   assert.ok(empty.read.includes('还没有星光记录'))
+})
+
+// ---------------------------------------------------------------------------
+// 手动增减流水（银行内只读展示）+ 只读结构
+// ---------------------------------------------------------------------------
+
+test('ledger shows manual adjustment title + parent reason (read-only, no action buttons)', () => {
+  const sb = fresh()
+  const s = player(sb)
+  const task = sb.daily.tasks[0]
+  assert.equal(completeTask(sb, task.id, {date: D1, now: at(D1, 9, 5)}).ok, true)
+  const taskEntry = sb.ledger[0]
+
+  const add = manualAdjustStars(sb, {direction: 'add', amount: 16, reason: '主动整理书架', date: D1, now: at(D1, 9, 15)})
+  assert.equal(add.ok, true, add.error)
+  assert.equal(add.entry.source, 'manual')
+  assert.equal(add.entry.title, '手动增加星光')
+  const addId = add.entry.id
+  const reduce = manualAdjustStars(sb, {direction: 'reduce', amount: 4, reason: '提前支取买画笔', date: D1, now: at(D1, 9, 25)})
+  assert.equal(reduce.ok, true, reduce.error)
+  assert.equal(reduce.entry.title, '手动减少星光')
+  const reduceId = reduce.entry.id
+  assert.equal(sb.balance, add.balance - 4)
+
+  const view = starBankView(s, 'ledger', null, D1)
+  // 最新在上：手动减少 → 手动增加 → 任务奖励。
+  const ids = [...view.html.matchAll(/data-ledger-id="([^"]+)"/g)].map(match => match[1])
+  assert.deepEqual(ids, [reduceId, addId, taskEntry.id])
+
+  // 手动减少：标题 = title，原因 = note（.sb-ledger-desc），来源标签「手动调整」+ coin 图标。
+  const reduceRow = ledgerRowOf(view.html, reduceId)
+  assert.ok(reduceRow.includes('data-source="manual"'))
+  assert.ok(reduceRow.includes('<b class="sb-ledger-note">手动减少星光</b>'))
+  assert.ok(reduceRow.includes('<p class="sb-ledger-desc">提前支取买画笔</p>'))
+  assert.ok(reduceRow.includes('手动调整'))
+  assert.ok(reduceRow.includes('i-coin'))
+  assert.ok(reduceRow.includes('<b>-4</b> 星光'))
+  assert.ok(reduceRow.includes('余额 ' + sb.balance))
+
+  // 手动增加：标题 = title，原因 = note。
+  const addRow = ledgerRowOf(view.html, addId)
+  assert.ok(addRow.includes('data-source="manual"'))
+  assert.ok(addRow.includes('<b class="sb-ledger-note">手动增加星光</b>'))
+  assert.ok(addRow.includes('<p class="sb-ledger-desc">主动整理书架</p>'))
+  assert.ok(addRow.includes('<b>+16</b> 星光'))
+  assert.ok(addRow.includes('余额 ' + add.balance))
+
+  // 旧流水照常：note 当标题、没有 sb-ledger-desc、不会被标成手动调整。
+  const taskRow = ledgerRowOf(view.html, taskEntry.id)
+  assert.ok(taskRow.includes('<b class="sb-ledger-note">' + task.name + '</b>'))
+  assert.ok(!taskRow.includes('sb-ledger-desc'))
+  assert.ok(!taskRow.includes('手动调整'))
+
+  // read：最近一笔为手动减少 → 标题 + 原因 + 增减 + 余额。
+  checkRead(view.read)
+  assert.ok(view.read.includes('最近一笔：手动减少星光，原因：提前支取买画笔，用掉 4 颗星光，余额 ' + sb.balance + ' 颗。'))
+
+  // 银行流水只读：正文没有任何操作按钮/表单；data-act 仅剩关闭 + 四个页签。
+  const bodyStart = view.html.indexOf('id="sb-bank-body"')
+  assert.ok(bodyStart > 0)
+  const body = view.html.slice(view.html.indexOf('>', bodyStart) + 1)
+  assert.ok(!body.includes('<button'), '银行流水正文不能有按钮')
+  assert.ok(!body.includes('<form') && !body.includes('<input') && !body.includes('<textarea') && !body.includes('<select'))
+  assert.ok(!/data-act="[^"]*(manual|add|reduce|adjust)/i.test(view.html))
+  const acts = [...view.html.matchAll(/data-act="([^"]+)"/g)].map(match => match[1])
+  assert.deepEqual(acts, ['exit', 'starBank:tasks', 'starBank:ach-all', 'starBank:exchange', 'starBank:ledger'])
+
+  // 家长填写的原因在 HTML 中必须转义（旧逻辑同样只输出文本）。
+  const sb2 = fresh()
+  const escaped = manualAdjustStars(sb2, {direction: 'add', amount: 3, reason: '认真<b>练琴</b> & "打卡"', date: D1, now: at(D1, 9, 30)})
+  assert.equal(escaped.ok, true, escaped.error)
+  const evilView = starBankView(player(sb2), 'ledger', null, D1)
+  const evilRow = ledgerRowOf(evilView.html, escaped.entry.id)
+  assert.ok(evilRow.includes('<p class="sb-ledger-desc">认真&lt;b&gt;练琴&lt;/b&gt; &amp; &quot;打卡&quot;</p>'))
+  assert.ok(!evilRow.includes('<b>练琴</b>'))
+  assert.ok(evilView.read.includes('认真<b>练琴</b> & "打卡"'), 'read 保留原文用于朗读')
+
+  // 只有手动流水时也一样：标题来自 title、note 在 desc，不在 note 标题里重复。
+  const sb3 = fresh()
+  const only = manualAdjustStars(sb3, {direction: 'add', amount: 2, reason: '临时补发', date: D1, now: at(D1, 9, 40)})
+  assert.equal(only.ok, true, only.error)
+  const onlyView = starBankView(player(sb3), 'ledger', null, D1)
+  assert.ok(onlyView.html.includes('<b class="sb-ledger-note">手动增加星光</b>'))
+  assert.ok(onlyView.html.includes('<p class="sb-ledger-desc">临时补发</p>'))
+  checkRead(onlyView.read)
+})
+
+test('ledger title wins for any entry; manual without title falls back to 手动调整; old entries unchanged', () => {
+  // 旧流水无 title；手动流水 core 一定写 title，但视图仍按「有 title / source=manual」兜底。
+  const sb = fresh()
+  sb.balance = 5
+  sb.ledger = [
+    {id: 'l1', at: at(D1, 9, 0), date: D1, type: 'earn', source: 'gm', amount: 3, balanceAfter: 3, refId: null, note: '活动补发', title: '特别奖励'},
+    {id: 'l2', at: at(D1, 9, 5), date: D1, type: 'earn', source: 'manual', amount: 2, balanceAfter: 5, refId: null, note: '临时补发'}
+  ]
+  sb.ledgerSeq = 3
+  const view = starBankView(player(sb), 'ledger', null, D1)
+
+  // 任意来源带 title：title 作标题，note 作原因（desc），来源标签仍是原来源。
+  const titled = ledgerRowOf(view.html, 'l1')
+  assert.ok(titled.includes('<b class="sb-ledger-note">特别奖励</b>'))
+  assert.ok(titled.includes('<p class="sb-ledger-desc">活动补发</p>'))
+  assert.ok(titled.includes('GM 调整'))
+
+  // manual 但缺 title：标题回落为来源标签「手动调整」，note 仍作为原因展示。
+  const fallback = ledgerRowOf(view.html, 'l2')
+  assert.ok(fallback.includes('<b class="sb-ledger-note">手动调整</b>'))
+  assert.ok(fallback.includes('<p class="sb-ledger-desc">临时补发</p>'))
+
+  // 没有 title 的旧流水（GM 等）仍把 note 当标题、不产生 desc。
+  const legacy = fresh()
+  gmAdjustStars(legacy, 2, {date: D1, now: at(D1, 9, 10), note: '旧式备注'})
+  const legacyView = starBankView(player(legacy), 'ledger', null, D1)
+  const legacyRow = ledgerRowOf(legacyView.html, legacy.ledger[0].id)
+  assert.ok(legacyRow.includes('<b class="sb-ledger-note">旧式备注</b>'))
+  assert.ok(!legacyRow.includes('sb-ledger-desc'))
+
+  checkRead(view.read)
+  assert.ok(view.read.includes('最近一笔：手动调整，原因：临时补发，得到 2 颗星光，余额 5 颗。'))
+})
+
+// ---------------------------------------------------------------------------
+// 更名：用户可见「星光时间银行」
+// ---------------------------------------------------------------------------
+
+test('user-visible bank name is 星光时间银行 across views, reads, empty hints and source', () => {
+  const sb = fresh()
+  const s = player(sb)
+  const views = [
+    ['starTasks', starTasksView(s)],
+    ['taskLock', starTaskLockView(s, sb.daily.tasks[0].id)],
+    ...STAR_BANK_SECTIONS.map(section => [section, starBankView(s, section, redeemState(), D1)])
+  ]
+  for (const [name, view] of views) {
+    assert.ok(!view.html.includes('星光银行'), name + ' html 不应残留旧名「星光银行」')
+    assert.ok(!view.read.includes('星光银行'), name + ' read 不应残留旧名「星光银行」')
+  }
+
+  const tasks = starTasksView(s)
+  assert.ok(tasks.html.includes('去星光时间银行'))
+  assert.ok(!tasks.html.includes('去星光银行'))
+
+  const bank = starBankView(s, 'tasks', null, D1)
+  assert.ok(bank.html.includes('aria-label="星光时间银行"'))
+  assert.ok(bank.html.includes('星光时间银行</h2>'))
+  assert.ok(bank.html.includes('aria-label="星光时间银行页面"'))
+  assert.ok(bank.read.startsWith('星光时间银行。'))
+  assert.ok(starBankView(s, 'exchange', redeemState(), D1).read.startsWith('星光时间银行，兑换时间。'))
+
+  // 空态 / 提示文案也改名（保留「星光」简称）。
+  const noBank = starBankView({profile: {name: '小星'}}, 'tasks', null, D1)
+  assert.ok(noBank.html.includes('请家长在星光时间银行设置里看看任务池。'))
+  assert.ok(noBank.read.includes('请家长在星光时间银行设置里看看任务池。'))
+  const emptyAchSb = fresh()
+  assert.equal(saveAchievements(emptyAchSb, []).ok, true)
+  const emptyAch = starBankView(player(emptyAchSb), 'ach-all', null, D1)
+  assert.ok(emptyAch.html.includes('还没有星光成就，请家长在星光时间银行设置里添加。'))
+  assert.ok(emptyAch.read.includes('还没有星光成就，请家长在星光时间银行设置里添加。'))
+
+  // 源码（含注释/aria/read）里不再有旧名，内部标识 starBank 不变。
+  const source = readFileSync(new URL('../src/starBankView.js', import.meta.url), 'utf8')
+  assert.ok(!source.includes('星光银行'))
+  assert.ok(source.includes('星光时间银行'))
+  assert.ok(source.includes("data-star-view=\"bank\""))
+  assert.ok(source.includes("starBank:tasks"))
+  assert.ok(source.includes("action: 'starBank:ach-all'"))
+})
+
+// ---------------------------------------------------------------------------
+// 图标：成就用奖章，非成就的星光蝶保留
+// ---------------------------------------------------------------------------
+
+test('medal replaces starwing on achievement surfaces; starwing stays for tasks/ledger-empty/exchange hints', () => {
+  const sb = customState()
+  const s = player(sb)
+  for (const section of ['ach-all', 'ach-todo', 'ach-done']) {
+    const view = starBankView(s, section, null, D1)
+    assert.ok(view.html.includes('i-medal'), section + ' 应包含小奖章')
+    assert.ok(!view.html.includes('i-starwing'), section + ' 不应再出现蝴蝶')
+  }
+  const tasks = starTasksView(player(fresh()))
+  assert.ok(tasks.html.includes('i-medal'), '任务弹窗的「看星光成就」入口应是奖章')
+  assert.ok(!tasks.html.includes('i-starwing'), '非空任务弹窗没有蝴蝶')
+
+  // 与成就无关的 starwing 保留：空任务、空流水、兑换余额不足的提示图标。
+  const noBank = starBankView({profile: {name: '小星'}}, 'tasks', null, D1)
+  assert.ok(noBank.html.includes('i-starwing'), '空任务仍用星光蝶')
+  const emptyLedger = starBankView(player(fresh()), 'ledger', null, D1)
+  assert.ok(emptyLedger.html.includes('i-starwing'), '空流水仍用星光蝶')
+  const brokeExchange = starBankView(player(fresh()), 'exchange', redeemState(), D1)
+  assert.ok(brokeExchange.html.includes('i-starwing'), '余额不足提示仍用星光蝶')
+  assert.ok(brokeExchange.html.includes('i-medal'), '页签里的成就入口仍是奖章')
 })
 
 // ---------------------------------------------------------------------------

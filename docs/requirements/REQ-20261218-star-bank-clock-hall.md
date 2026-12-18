@@ -1,11 +1,12 @@
-# 需求：星光银行钟表大厅（去领结/人物体型、通长深棕柜台、数字钟与传送门钟、GM 清时长）
+# 需求：星光时间银行钟表大厅（去领结/人物体型、通长深棕柜台、数字钟与传送门钟、GM 清时长）
 
 > 提出日期：2026-12-18
 > 提出人：用户（验收第三轮时间档案室后反馈）
 > 需求状态：已确认（2026-12-18，用户确认并追加数字钟、传送门钟、随机数字钟与 GM 清除时长）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 6 节
 > 2026-12-18 第五轮数字钟“奶油翻页款”改版：见 `REQ-20261218-star-bank-flip-clocks.md`；本文件 §6 的七段数字钟尺寸/坐标/配色/亮度、台面物与小挂钟坐标等为第四轮历史，实际数字钟与相关微调以第五轮 REQ 与当前源码为准（钟表大厅结构/摆钟/传送门钟/猫头鹰/清时长仍有效；第五轮时 512/36）。
-> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”：见 `REQ-20261218-star-bank-glass-clocks.md`；旧七段/奶油翻页数字钟、固定随机、旧尺寸坐标与 512 口径均为历史；当前数字钟 26 个玻璃钟、入店随机、**516/36** 以第六轮 REQ 与当前源码为准（钟表大厅结构/摆钟/传送门钟/猫头鹰/清时长仍有效）。
+> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”：见 `REQ-20261218-star-bank-glass-clocks.md`；旧七段/奶油翻页数字钟、固定随机、旧尺寸坐标与 512 口径均为历史；当前数字钟 26 个玻璃钟、入店随机、**536/37** 以第六轮 REQ 与当前源码为准（钟表大厅结构/摆钟/传送门钟/猫头鹰/清时长仍有效）。
+> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**536/37**；本文件旧默认/旧交互/旧名称仅作历史。
 > 风险等级：L2（单场景视觉/动线重构 + 小范围计时 GM 工具；不改星光规则、存档结构、外部建筑与地形）
 > 关联：`REQ-20261218-star-bank-archive-room.md`、`docs/03` §10、`docs/10-GM工具.md`
 
@@ -125,7 +126,7 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | `npm test`：**512 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`node --test test/starBankInteriorRevision.test.js` **11/11**、`test/playLimit.test.js` **28/28**、`test/starBankPolish.test.js` **7/7**、`test/starBankScene.test.js` **10/10**、`test/starBankView.test.js` **14/14**、`test/indoorWalk.test.js` **12/12**（5 个顶层用例）。较上轮 506/36：`starBankInteriorRevision` 9→11（+2）、`playLimit` 25→28（+3）、`starBankPolish` 6→7（+1），合计 +6 = 512、文件仍 36（第四轮时）；**第六轮后 516/36**（`starBankInteriorRevision` 15，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2）。 |
+| 自动化测试 | `npm test`：**512 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`node --test test/starBankInteriorRevision.test.js` **11/11**、`test/playLimit.test.js` **28/28**、`test/starBankPolish.test.js` **7/7**、`test/starBankScene.test.js` **10/10**、`test/starBankView.test.js` **14/14**、`test/indoorWalk.test.js` **12/12**（5 个顶层用例）。较上轮 506/36：`starBankInteriorRevision` 9→11（+2）、`playLimit` 25→28（+3）、`starBankPolish` 6→7（+1），合计 +6 = 512、文件仍 36（第四轮时）；**第六轮后 516/36；2026-12-19 后 536/37**（`starBankInteriorRevision` 15，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2）。 |
 | 构建 | `npm run build` 与 `npm run build:site` 成功：`/tmp/star-v5-interior/build.log`（Vite 7.3.8，102 modules，1.32s，1,665.26 kB）与 `build-site.log`（1.34s，1,443.25 kB + manifest/4 图标）；仓库最新 `dist/index.html` **1,665,259 B（约 1,665.26 kB）**、`play/index.html` **1,443,247 B（约 1,443.25 kB）**（21:15:32–33）。 |
 | 截图/亮度 | `/tmp/star-v5-interior/`：`bank-1280x800-day/night.png`、`bank-390x844-day/night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`（store 176.8 / bank day 172.3 / night 172.4）、`counter-closeup-1280.png`、`counter-left/right-closeup-1280.png`、`owl-closeup-1280.png`、`clock-wall-closeup-1280.png`、`digital-wall-clocks-closeup-1280.png`、`desk-digital-clock-closeup-1280.png`、`pendulum-clock-closeup-1280.png`、`portal-clock-closeup-1280.png`、`archive-box-clocks-closeup-1280.png`、`exterior-day/night.png`、`exterior-owl-window-day/night.png`、`owl-day-doze/wake`、`owl-night-awake/blink`、`interaction/` **28 张**（`final-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。 |
 | 真实构建交互 | 5177 真实构建跑 4 套（1280×800 / 390×844 × day/night）`verify.mjs`：三热点（猫头鹰→任务页、任务摆台→任务弹窗、成就书→成就页）→任务锁定→取消确认→出门；`errors=0`（`/tmp/star-v5-interior/http-5177.log`、`interaction/` 28 张）。Lead 最终复核 `/tmp/star-v5-lead/`：`room_check.mjs`（`bank-room-1280.png`、`arrival-1280.png`、`island-plus-1280.png`、`exchange-from-plus-1280.png`）。 |

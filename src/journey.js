@@ -22,7 +22,7 @@ export const places={
   beach:{name:'沙滩',icon:'shell',land:[10.36,4.76],point:[13,0,8.2],line:'沙滩到啦！来挖蛤蜊吧！'},
   // The landing sits on the front yard directly in front of the -15° door;
   // the map pin still floats above the headland lawn, clear of garden/beach.
-  bank:{name:'星光银行',icon:'bank',land:starBankLand,point:[22.3,5.1,.6],line:'星光银行到啦！点门进去，看看今天的星光任务吧！'},
+  bank:{name:'星光时间银行',icon:'bank',land:starBankLand,point:[22.3,5.1,.6],line:'星光时间银行到啦！点门进去，看看今天的星光任务吧！'},
   mist:{name:'雾桥',icon:'lock',land:[-29.5,-14.9],point:[-25.5,.4,westBridge.z],line:'桥的那头都是雾，等雾散了再来吧。'}
 }
 export function region(x,z){

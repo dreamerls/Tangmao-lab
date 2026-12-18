@@ -750,6 +750,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
   requestAnimationFrame(frame)
   return {refreshPlayer,setPaused,setNight,setPet,setHome,walkInside:(x,y)=>inside?.walk(x,y),showPet,celebrate,pat,startPlay,petAt:(x,y)=>far?far.petAt(x,y):inside?.petAt(x,y),moveTo,updateGarden,project,setFishing,
     wakeOwl:()=>inside?.wakeOwl?.(),
+    nudgeOwl:()=>inside?.nudgeOwl?.(),
     startPrayer,seekElf,greetElf,updateTrees,actorBehindTree,setSailing,setOcean,
     startFar,stopFar,walkFar:(x,y)=>far?.walk(x,y),seekStar:()=>far?.findStar(),openBridge:open=>{bridgeOpen=open},
     setTrail(k){trail.stage(k,elapsed)},

@@ -31,10 +31,11 @@ const screen=(x,y,z,w,h)=>({x:w/2+x*unit(w,h),y:h/2+(z*sin-(y-1.55)*cos)*unit(w,
 const luminance=([r,g,b])=>0.2126*r+0.7152*g+0.0722*b
 const close=(a,b,t=1e-6)=>Math.abs(a-b)<=t
 
-function spots(html){
-  const out={}
-  for(const m of html.matchAll(/style="--x:([-\d.]+);--y:([-\d.]+);--w:([-\d.]+);--h:([-\d.]+)"><button[^>]*data-act="([^"]+)"/g)){
-    out[m[5]]={x:+m[1],y:+m[2],w:+m[3],h:+m[4]}
+// Parse the anchored .at-home divs of bankView() in document order.
+function spotAnchors(html){
+  const out=[]
+  for(const m of html.matchAll(/class="at-home (spot-[a-z]+)" style="--x:([-\d.]+);--y:([-\d.]+);--w:([-\d.]+);--h:([-\d.]+)"><button[^>]*data-act="([^"]+)"/g)){
+    out.push({cls:m[1],act:m[6],x:+m[2],y:+m[3],w:+m[4],h:+m[5]})
   }
   return out
 }
@@ -695,7 +696,9 @@ test('world.setHome and home.rerollBankClocks wire the entry gate to tick.reroll
   assert.ok(worldSrc.includes('bankEntryGate.enter(null,room)'),'leaving (state=null) resets the gate')
   const homeSrc=readFileSync(new URL('../src/home.js',import.meta.url),'utf8')
   assert.ok(homeSrc.includes('rerollBankClocks(){if(bank)tick?.rerollClocks?.()}'),'home exposes rerollBankClocks forwarding to tick.rerollClocks (bank only)')
-  assert.ok(homeSrc.includes('wakeOwl(){if(bank)tick?.wakeOwl?.()},rerollBankClocks(){if(bank)tick?.rerollClocks?.()}'),'rerollBankClocks is part of the returned home API')
+  assert.ok(homeSrc.includes('nudgeOwl(){if(bank)tick?.nudgeOwl?.()}'),'home exposes nudgeOwl forwarding to tick.nudgeOwl (bank only)')
+  assert.ok(homeSrc.includes('wakeOwl(){if(bank)tick?.wakeOwl?.()},nudgeOwl(){if(bank)tick?.nudgeOwl?.()},rerollBankClocks(){if(bank)tick?.rerollClocks?.()}'),'nudgeOwl + rerollBankClocks are part of the returned home API')
+  assert.ok(worldSrc.includes('nudgeOwl:()=>inside?.nudgeOwl?.(),'),'world exposes nudgeOwl to main (inside only)')
   // mirror the real sequence of setHome calls through the exported gate
   const gate=createBankEntryGate();let rerolls=0
   const setHome=(state,room)=>{if(gate.enter(state,room))rerolls++}
@@ -714,33 +717,67 @@ test('world.setHome and home.rerollBankClocks wire the entry gate to tick.reroll
   assert.equal(rerolls,2,'in-bank panels never add rerolls')
 })
 
-test('bankView keeps the agreed action order / labels / aria, and its three hotspots never overlap and cover the whole visible owl plus both counter stands at 1280×800 and 390×844',()=>{
+test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass hotspot — action order/aria and all rects at 1280×800 & 390×844',()=>{
   const html=bankView()
   assert.ok(html.includes('data-glass-clocks="'+bankLayout.archive.boxClocks.map(c=>c.time).join(',')+'"'),'bankView exposes the current archive-box times for e2e (invisible data attribute)')
+  // ---- action order: owl (nudge-only hit area), tasks, achievements, ledger (button),
+  //      ledger (hourglass hotspot), outside exit ----
   assert.deepEqual([...html.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),
-    ['starBank:owl','starBank:tasks','starBank:achievements','outside'],'the three agreed actions + exit, in order')
+    ['starBank:owl','starBank:tasks','starBank:achievements','starBank:ledger','starBank:ledger','outside'],
+    'owl → tasks → achievements → ledger(button) → ledger(hourglass) → outside')
   const visible=html.replace(/<style>[\s\S]*?<\/style>/g,'')
-  assert.ok(visible.includes('猫头鹰管理员'))
+  assert.ok(!html.includes('猫头鹰管理员'),'the old 猫头鹰管理员 button/label is gone')
+  assert.ok(!visible.includes('和猫头鹰管理员办理星光银行'),'old owl-panel aria is gone')
+  assert.ok(visible.includes('星羽'))
+  assert.ok(visible.includes('星光时间银行'),'the room sign says 星光时间银行')
+  assert.ok(!visible.includes('>星光银行<'),'the old short bank name is no longer shown')
   assert.ok(visible.includes('今日任务'),'the daily-task label stays recognisable')
   assert.ok(visible.includes('成就记录'),'the achievement label is the record book stand')
+  assert.ok(visible.includes('星光流水'),'the ledger button text is 星光流水')
   assert.ok(!visible.includes('成就墙'),'the old "achievement wall" name is gone from the UI')
-  assert.ok(visible.includes('aria-label="和猫头鹰管理员办理星光银行"'))
+  assert.ok(visible.includes('aria-label="摸摸星羽"'),'the owl hit area has the gentle-touch aria')
   assert.ok(visible.includes('aria-label="查看今日星光任务"'))
   assert.ok(visible.includes('aria-label="查看星光成就"'))
-  for(const cls of ['spot-owl','spot-tasks','spot-ach'])assert.ok(html.includes(cls),'label-placement helper class '+cls+' exists')
-  // desktop labels are nudged back under the stands; the owl label drops onto the counter front
+  assert.ok(visible.includes('aria-label="打开星光流水"'),'ledger button aria')
+  assert.ok(visible.includes('aria-label="点击沙漏查看星光流水"'),'hourglass hotspot aria')
+
+  // ---- 星羽 nameplate: pure text, NO icon, NOT a button, no data-act/tabindex, pointer-events:none ----
+  const np=visible.match(/<div class="owl-nameplate" style="--x:0;--y:([-\d.]+)" aria-hidden="true">([^<]*)<\/div>/)
+  assert.ok(np,'the 星羽 nameplate is a plain div (no button/data-act/tabindex)')
+  assert.equal(np[2],'星羽','nameplate is exactly the text 星羽')
+  assert.ok(!np[0].includes('button')&&!np[0].includes('data-act')&&!np[0].includes('tabindex')&&!np[0].includes('svg'),'nameplate has no button, data-act, tabindex or icon')
+  assert.ok(html.includes('.bank-world .owl-nameplate{')&&html.includes('pointer-events:none'),'nameplate CSS disables pointer events')
+  assert.ok(html.includes('user-select:none'),'nameplate text is not selectable')
+  assert.ok(close(Math.abs(+np[1]-(-.42*sin-(3.18-1.55)*cos)),1e-3)||Math.abs(+np[1]-(-.42*sin-(3.18-1.55)*cos))<.002,'nameplate anchor sits above the owl head')
+  // ---- owl hit area: empty transparent button, old label/icon removed ----
+  const owlHit=visible.match(/class="at-home spot-owl" style="[^"]+"><button type="button" data-act="starBank:owl" class="" aria-label="摸摸星羽"><\/button><\/div>/)
+  assert.ok(owlHit,'the owl hotspot is an empty transparent button (no text, no icon)')
+  assert.ok(!html.includes('.spot-owl .furniture span'),'no old owl label-placement CSS')
+  assert.ok(html.includes('.bank-world .spot-owl button{background:transparent}'))
+  // ---- ledger button: visible light pill with the book icon + text; hourglass hotspot: transparent ----
+  assert.ok(visible.includes('<button type="button" data-act="starBank:ledger" class="ledger-btn" aria-label="打开星光流水"><svg'),'ledger button carries the book icon')
+  assert.ok(visible.includes('i-book'),'book icon is used for 星光流水')
+  assert.ok(visible.includes('ledger-btn')&&html.includes('.bank-world .spot-ledger .ledger-btn{')&&html.includes('background:#fffbebee')&&html.includes('color:#5a3a22'),'ledger button = light pill, dark text')
+  assert.ok(visible.includes('class="" aria-label="点击沙漏查看星光流水"'),'hourglass hotspot is an invisible button')
+  assert.ok(html.includes('.bank-world .spot-owl button{background:transparent}'))
+
+  // ---- anchors match bankHotspots (5 .at-home anchors) ----
+  const anchors=spotAnchors(html)
+  assert.equal(anchors.length,5,'5 anchored touch targets: owl, tasks, achievements, ledger button, hourglass hotspot')
+  const byCls=Object.fromEntries(anchors.map(a=>[a.cls,a]))
+  assert.deepEqual(anchors.map(a=>a.cls),['spot-owl','spot-tasks','spot-ach','spot-ledger','spot-hourglass'])
+  assert.deepEqual(anchors.filter(a=>a.act==='starBank:ledger').map(a=>a.cls),['spot-ledger','spot-hourglass'],'the ledger action appears on the button and the hourglass hotspot')
+  for(const [cls,st] of [['spot-owl',bankHotspots.owl],['spot-tasks',bankHotspots.tasks],['spot-ach',bankHotspots.achievements],['spot-ledger',bankHotspots.ledger],['spot-hourglass',bankHotspots.hourglass]]){
+    const el=byCls[cls]
+    assert.ok(el,'anchor for '+cls)
+    assert.ok(close(el.x,st.x,1e-4),cls+' anchor x matches bankHotspots')
+    assert.ok(close(el.y,st.z*sin-(st.y-1.55)*cos,1e-4),cls+' anchor y is derived from y/z')
+    assert.ok(close(el.w,st.w,1e-4)&&close(el.h,st.h,1e-4),cls+' box size matches bankHotspots')
+  }
   assert.ok(html.includes('.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'))
   assert.ok(html.includes('.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'))
-  assert.ok(html.includes('.bank-world .spot-owl .furniture span{transform:translateY(calc(.42 * var(--u)))}'))
-  const s=spots(html)
-  assert.equal(Object.keys(s).length,3,'three hotspot anchors in the html')
-  for(const [act,st] of Object.entries({owl:bankHotspots.owl,tasks:bankHotspots.tasks,achievements:bankHotspots.achievements})){
-    const el=s['starBank:'+act]
-    assert.ok(el,'anchor for '+act)
-    assert.ok(close(el.x,st.x,1e-4),act+' anchor x matches bankHotspots.x')
-    assert.ok(close(el.y,st.z*sin-(st.y-1.55)*cos,1e-4),act+' anchor y is derived from y/z')
-    assert.ok(close(el.w,st.w,1e-4)&&close(el.h,st.h,1e-4),act+' box size matches bankHotspots')
-  }
+  assert.ok(html.includes('.bank-world .spot-ledger{width:max(44px,3.6 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'),'the phone layout drops/widens the ledger button so it clears the task label row')
+
   const scene=new T.Scene()
   buildStarBankInterior(scene,{reducedMotion:true})
   const it=bankLayout.counterItems
@@ -748,19 +785,61 @@ test('bankView keeps the agreed action order / labels / aria, and its three hots
     tasks:{x0:it[3].x-.35,x1:it[3].x+.35,yTop:1.60,yBase:1.0,z:it[3].z},
     achievements:{x0:it[4].x-.40,x1:it[4].x+.40,yTop:1.57,yBase:1.0,z:it[4].z}
   }
+  // DOM-measured ground truth from the real build at the two target viewports (tolerance ±3px).
+  const measured={
+    1280:{owl:[585,312,110,102],tasks:[430,382,138,97],achievements:[712,382,138,97],ledger:[314,456,110,48],hourglass:[321,349,69,86],nameplate:[612,282,55,28],taskLabel:[489,472,100,27],achLabel:[691,472,100,27]},
+    390:{owl:[173,388,44,44],tasks:[127,410,45,44],achievements:[219,410,45,44],ledger:[67,462,81,44],hourglass:[81,398,44,44],nameplate:[172,362,46,24],taskLabel:[117,443,64,18],achLabel:[209,443,64,18]}
+  }
   for(const [vW,vH] of [[1280,800],[390,844]]){
-    const R={owl:rectAt(s['starBank:owl'],vW,vH),tasks:rectAt(s['starBank:tasks'],vW,vH),achievements:rectAt(s['starBank:achievements'],vW,vH)}
+    const u=unit(vW,vH),mobile=vW<=640
+    const R={
+      owl:rectAt(byCls['spot-owl'],vW,vH),
+      tasks:rectAt(byCls['spot-tasks'],vW,vH),
+      achievements:rectAt(byCls['spot-ach'],vW,vH),
+      // ledger button: CSS overrides on phones (width 3.6u, top +1.61u)
+      ledger:(()=>{const st=bankHotspots.ledger,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u+(mobile?1.61*u:0),w=Math.max(44,(mobile?3.6:st.w)*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})(),
+      hourglass:rectAt(byCls['spot-hourglass'],vW,vH)
+    }
+    // nameplate geometry: fonts clamp(13px,1.9vmin,18px), width ≈ 3.3em + 4, height ≈ 1.56em + 4; phone top −.634u
+    const fpx=Math.max(13,Math.min(18,1.9*Math.min(vW,vH)/100))
+    const npW=3.3*fpx+4,npH=1.56*fpx+4
+    const npCy=vH/2+(-.42*sin-(3.18-1.55)*cos)*u-(mobile?.634*u:0)
+    R.nameplate={l:vW/2-npW/2,r:vW/2+npW/2,t:npCy-npH/2,b:npCy+npH/2}
+    // task / achievement label pills (measured layout: desktop shifted under the stand, phone centred)
+    const lab=(act,st)=>{const wide=mobile?64:100,hh=mobile?18:27;const cx=vW/2+st.x*u+(mobile?0:(act==='tasks'?1:-1)*.58*u);const ay=vH/2+(st.z*sin-(st.y-1.55)*cos)*u+(mobile?.50:.61)*u;return {l:cx-wide/2,r:cx+wide/2,t:ay,b:ay+hh}}
+    R.taskLabel=lab('tasks',bankHotspots.tasks);R.achLabel=lab('achievements',bankHotspots.achievements)
+
     for(const [k,r] of Object.entries(R)){
-      assert.ok(r.l>=0&&r.r<=vW&&r.t>=0&&r.b<=vH,k+' hotspot inside '+vW+'×'+vH)
+      assert.ok(r.l>=0&&r.r<=vW&&r.t>=0&&r.b<=vH,k+' rect is inside '+vW+'×'+vH+' ('+JSON.stringify(r)+')')
+    }
+    for(const k of ['owl','tasks','achievements','ledger','hourglass']){
+      const r=R[k]
       assert.ok(r.r-r.l>=44&&r.b-r.t>=44,k+' touch target is at least 44px at '+vW+'×'+vH)
     }
-    for(const [a,b] of [['owl','tasks'],['owl','achievements'],['tasks','achievements']])assert.ok(!overlapRect(R[a],R[b]),a+' and '+b+' hotspots stay separate at '+vW+'×'+vH)
-    // the owl box covers every visible owl pixel (all owl vertices above the counter edge)
+    const hs=['owl','tasks','achievements','ledger','hourglass']
+    for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++)assert.ok(!overlapRect(R[hs[i]],R[hs[j]]),hs[i]+' and '+hs[j]+' hotspots stay separate at '+vW+'×'+vH)
+    const ls=['nameplate','taskLabel','achLabel','ledger']
+    for(let i=0;i<ls.length;i++)for(let j=i+1;j<ls.length;j++)assert.ok(!overlapRect(R[ls[i]],R[ls[j]]),ls[i]+' and '+ls[j]+' labels stay separate at '+vW+'×'+vH)
+    const own={taskLabel:'tasks',achLabel:'achievements',ledger:'ledger'}
+    for(const l of ls)for(const hk of hs){if(own[l]===hk)continue;assert.ok(!overlapRect(R[l],R[hk]),l+' label never overlaps the '+hk+' hotspot at '+vW+'×'+vH)}
+    // nameplate is directly above the owl's head: above the owl box, horizontally centred, small gap
+    assert.ok(R.nameplate.b<=R.owl.t-1,'nameplate sits above the owl hit area (bottom '+R.nameplate.b.toFixed(1)+' ≤ owl top '+R.owl.t.toFixed(1)+')')
+    assert.ok(R.nameplate.b<=R.owl.t-1&&Math.abs((R.nameplate.l+R.nameplate.r)/2-vW/2)<1,'nameplate is centred over the owl')
+    // the owl box still covers every visible owl pixel (all vertices above the counter edge)
     const ob=visibleOwlBounds(scene,vW,vH)
     assert.ok(R.owl.l<=ob.x0+1.5,'owl box reaches the left edge of the visible owl at '+vW+'×'+vH+' ('+R.owl.l.toFixed(1)+' ≤ '+ob.x0.toFixed(1)+')')
     assert.ok(R.owl.r>=ob.x1-1.5,'owl box reaches the right edge of the visible owl at '+vW+'×'+vH)
     assert.ok(R.owl.t<=ob.y0+2,'owl box starts at the ear-tuft line at '+vW+'×'+vH+' ('+R.owl.t.toFixed(1)+' ≤ '+ob.y0.toFixed(1)+')')
     assert.ok(R.owl.b>=ob.y1-2,'owl box reaches the bottom of the visible owl at '+vW+'×'+vH)
+    // the hourglass hotspot really covers the 3D hourglass (glass body 3.93 ± .29 world, y 1.0..1.9)
+    const hgi=it[0]
+    const hgx0=screen(hgi.x-.29,1.5,hgi.z,vW,vH).x,hgx1=screen(hgi.x+.29,1.5,hgi.z,vW,vH).x
+    const hgy0=screen(hgi.x,1.9,hgi.z,vW,vH).y,hgy1=screen(hgi.x,1.0,hgi.z,vW,vH).y
+    const hgBox={l:Math.min(hgx0,hgx1),r:Math.max(hgx0,hgx1),t:Math.min(hgy0,hgy1),b:Math.max(hgy0,hgy1)}
+    assert.ok(containsRect(R.hourglass,hgBox,3),'hourglass hotspot covers the 3D hourglass at '+vW+'×'+vH+' ('+JSON.stringify(hgBox)+' vs '+JSON.stringify(R.hourglass)+')')
+    // ledger button sits below the hourglass and below its hotspot
+    assert.ok(R.ledger.t>R.hourglass.b,'the ledger button is below the hourglass hotspot at '+vW+'×'+vH)
+    assert.ok(R.ledger.b>screen(hgi.x,1.0,hgi.z,vW,vH).y,'the ledger button is below the 3D hourglass on screen')
     // each counter stand's screen rect is inside its hotspot
     for(const k of ['tasks','achievements']){
       const I=items[k]
@@ -769,7 +848,12 @@ test('bankView keeps the agreed action order / labels / aria, and its three hots
       const rr={l:Math.min(...xs),r:Math.max(...xs),t:Math.min(...ys),b:Math.max(...ys)}
       assert.ok(containsRect(R[k],rr,2.5),k+' hotspot covers its stand at '+vW+'×'+vH+' ('+JSON.stringify(rr)+' vs '+JSON.stringify(R[k])+')')
     }
-    // anchor stays close to the prop before the desktop label nudge
+    // lock the DOM-measured rects: css/markup regressions should show up as >3px drift
+    for(const [k,exp] of Object.entries(measured[vW])){
+      const r=R[k]
+      assert.ok(Math.abs(r.l-exp[0])<=3.5&&Math.abs(r.t-exp[1])<=3.5&&Math.abs((r.r-r.l)-exp[2])<=4.5&&Math.abs((r.b-r.t)-exp[3])<=4.5,k+' rect matches DOM ground truth at '+vW+'×'+vH+' (got '+[r.l,r.t,r.r-r.l,r.b-r.t].map(n=>Math.round(n)).join(',')+' expected '+exp.join(','))+')'
+    }
+    // anchors stay close to their props
     const ax=screen(bankHotspots.tasks.x,1.3,bankHotspots.tasks.z,vW,vH).x
     const bx=screen(bankHotspots.achievements.x,1.3,bankHotspots.achievements.z,vW,vH).x
     const taskX=screen(it[3].x,1.3,it[3].z,vW,vH).x,bookX=screen(it[4].x,1.3,it[4].z,vW,vH).x
@@ -778,6 +862,67 @@ test('bankView keeps the agreed action order / labels / aria, and its three hots
   }
 })
 
+test('nudgeOwl: a short .75s light blink + small hop/sway that recovers, is repeatable, and never changes awake/wake state',()=>{
+  const scene=new T.Scene()
+  const tick=buildStarBankInterior(scene,{reducedMotion:false,now:()=>new Date(2026,11,18,10,0,0)})
+  assert.equal(typeof tick.nudgeOwl,'function','tick.nudgeOwl exists')
+  assert.equal(typeof tick.owlState,'function','tick.owlState metadata exists')
+  assert.equal(typeof tick.wakeOwl,'function','wakeOwl is kept')
+  let t=0
+  for(let i=0;i<40;i++){t+=.05;tick(t,false,false,false)}
+  const base=tick.owlState()
+  assert.equal(base.awake,false,'daytime owl is dozing before the nudge')
+  assert.equal(base.nudging,false)
+  assert.ok(base.open<.08,'eyes nearly closed before the nudge (open '+base.open.toFixed(3)+')')
+  const wokeBefore=base.wokeUntil
+  const geoSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh)s.add(o.geometry.uuid)});return s}
+  const matSet=()=>{const s=new Set();scene.traverse(o=>{if(o.isMesh&&o.material)s.add(o.material.uuid)});return s}
+  const g0=geoSet().size,m0=matSet().size
+  // ---- one nudge ----
+  tick.nudgeOwl()
+  let maxOpen=0,maxHop=0,maxSway=0,maxRoll=0
+  for(let i=0;i<34;i++){t+=.05;tick(t,false,false,false);const st=tick.owlState();maxOpen=Math.max(maxOpen,st.open);maxHop=Math.max(maxHop,st.torsoY-.98);maxSway=Math.max(maxSway,Math.abs(st.headTilt));maxRoll=Math.max(maxRoll,Math.abs(st.torsoRoll))}
+  assert.ok(maxOpen>.35,'the dozing owl peeks its eyes open during the nudge (max open '+maxOpen.toFixed(2)+')')
+  assert.ok(maxHop>.04,'a small hop lifts the torso during the nudge (max '+maxHop.toFixed(3)+')')
+  assert.ok(maxHop<.13,'the hop stays small and gentle')
+  assert.ok(maxSway>.05,'the head sways side to side during the nudge (max '+maxSway.toFixed(3)+')')
+  assert.ok(maxSway<.25,'the sway stays light')
+  assert.ok(maxRoll>.02,'a gentle body roll accompanies the hop (max '+maxRoll.toFixed(3)+')')
+  const last=tick.owlState()
+  assert.equal(last.nudging,false,'nudge ended within the short window (1.7s later)')
+  assert.equal(last.awake,false,'the nudge never wakes the owl / never enters persistent awake')
+  assert.equal(last.wokeUntil,wokeBefore,'nudge does not touch wokeUntil')
+  assert.ok(last.open<.25,'eyes settle back toward doze after the nudge (open '+last.open.toFixed(2)+')')
+  assert.ok(Math.abs(last.torsoY-.98)<.035,'torso settles back after the nudge ('+last.torsoY.toFixed(3)+')')
+  assert.ok(Math.abs(last.torsoRoll)<.02,'body roll settles back after the nudge')
+  assert.ok(Math.abs(last.headTilt)<.09,'head settles back after the nudge')
+  assert.equal(last.nudgeCount,1)
+  assert.equal(geoSet().size,g0,'no geometry allocated during nudge frames')
+  assert.equal(matSet().size,m0,'no material allocated during nudge frames')
+  // ---- rapid repeated clicks: repeatable, no throw, still no persistent wake ----
+  for(let i=0;i<6;i++){tick.nudgeOwl();t+=.05;tick(t,false,false,false)}
+  assert.ok(tick.owlState().nudgeCount>=7,'repeated clicks accumulate nudge requests')
+  for(let i=0;i<40;i++){t+=.05;tick(t,false,false,false)}
+  const afterRapid=tick.owlState()
+  assert.equal(afterRapid.nudging,false,'repeated nudges end cleanly')
+  assert.equal(afterRapid.awake,false,'rapid nudges never leave the owl awake')
+  assert.ok(Math.abs(afterRapid.torsoY-.98)<.035,'torso settles after rapid nudges')
+  // ---- wakeOwl() still has its old 2.6 s awake window (independent of nudge) ----
+  tick.wakeOwl();t+=.05;tick(t,false,false,false)
+  assert.equal(tick.owlState().awake,true,'wakeOwl still wakes the owl')
+  assert.ok(tick.owlState().open>.25,'wakeOwl opens the eyes')
+  for(let i=0;i<30;i++){t+=.05;tick(t,false,false,false)}
+  assert.equal(tick.owlState().awake,true,'wakeOwl keeps the owl awake for its ~2.6s window')
+  for(let i=0;i<30;i++){t+=.05;tick(t,false,false,false)}
+  assert.equal(tick.owlState().awake,false,'wakeOwl window expires normally')
+  // ---- at night the owl stays awake through a nudge (nudge never flips the night awake state off) ----
+  let nt=t
+  for(let i=0;i<20;i++){nt+=.05;tick(nt,false,false,true);assert.equal(tick.owlState().awake,true)}
+  tick.nudgeOwl()
+  let nightOpenMax=0
+  for(let i=0;i<20;i++){nt+=.05;tick(nt,false,false,true);const st=tick.owlState();nightOpenMax=Math.max(nightOpenMax,st.open);assert.equal(st.awake,true,'nudge does not disturb the night awake state')}
+  assert.ok(nightOpenMax>.9,'the night owl stays awake through the nudge')
+})
 
 test('the bank stays lamp-free on the store-level daylight recipe day and night; night now only wakes the owl and lifts the portal haze',()=>{
   const store={sun:2.176,sunColor:0xfff0d1,hemi:1.516,hemiSky:0xfffbf5,hemiGround:null,rim:null,rimColor:null,lamp:0,background:0xf5c692}

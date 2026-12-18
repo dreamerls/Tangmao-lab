@@ -1,4 +1,4 @@
-// 星光银行 · 核心纯逻辑（无 DOM / 无存储 / 无网络，可被 node --test 直接覆盖）。
+// 星光时间银行 · 核心纯逻辑（无 DOM / 无存储 / 无网络，可被 node --test 直接覆盖）。
 //
 // 数据归属（详见 docs/requirements/REQ-20261217-star-bank.md）：
 //   星光余额、任务池 / 固定任务 / 成就配置、今日任务、成就进度、流水都放在主存档
@@ -26,13 +26,16 @@
 //   },
 //   daily: {date:'YYYY-M-D', tasks:[{id,name,desc,reward,done,doneAt}]}, // 当天快照，稳定不重抽
 //   achievements: {[id]: {progress, completed, completedCount, lastConfirmDate}},
-//   ledger: [{id, at, date, type, source, amount, balanceAfter, refId, note}], // 旧→新，见下方流水上限
+//   ledger: [{id, at, date, type, source, amount, balanceAfter, refId, note, title?}], // 旧→新，见下方流水上限
 //   ledgerSeq: 1,                       // 下一条流水的序号（id = 'l' + n）
 //   pending: null | {savedOn, tasks, fixedTaskIds, defaultsVersion} // 「次日生效」的待应用配置
 // }
 //
 // 几个容易混淆的语义：
 //   - 流水 `amount` 是有符号增减量：earn 为正、spend 为负；`balanceAfter` 是变更后余额。
+//   - `title` 是流水可选标题（≤40 字）：手动增减流水固定为「手动增加星光」/「手动减少星光」，
+//     旧流水没有该字段照常合法；展示时可优先 title，没有就按 source/note 显示。
+//   - 流水 source 可为 task / achievement / redeem / gm / manual；manual 来自家长后台手动增减。
 //   - `sb.ledger` 按时间正序（最旧在前、最新在后）；`listLedger()` 返回新→旧。
 //   - 成就定义的 `completed` 记录表示「曾经达成过」（completedCount > 0），因此可重复成就
 //     在开启下一轮后仍算已完成（可按“已完成”筛选）；本次确认是否刚刚达成看返回值里的
@@ -43,6 +46,17 @@
 import {STAR_BANK_DEFAULTS, DEFAULTS_VERSION} from './starBankDefaults.js'
 
 export const STAR_BANK_VERSION = 1
+// 可配置奖励（每日任务星光值、成就奖励星光）统一范围 1–100；默认配置与当前配置都远低于上限。
+export const REWARD_MIN = 1
+export const REWARD_MAX = 100
+// 家长手动增减星光：每次数量 1–100 的整数，原因必填、trim 后 1–100 字。
+export const MANUAL_ADJUST_MIN = 1
+export const MANUAL_ADJUST_MAX = 100
+export const MANUAL_REASON_MIN = 1
+export const MANUAL_REASON_MAX = 100
+export const MANUAL_TITLES = Object.freeze({add: '手动增加星光', reduce: '手动减少星光'})
+// 流水可选 title 的最大长度（手动流水的固定标题远短于此）。
+export const LEDGER_TITLE_MAX = 40
 // 流水双重上限：最多最近 500 条，并且 ledger 的 UTF-8 JSON 字节数不超过 60,000，
 // 以保证完整主存档 JSON 仍能通过 main.js 现有的 80,000 字节导入限制。
 // 超出任一上限时从最旧记录丢弃 —— 所以实际保留条数可能少于 500（长任务名/长备注时更少）。
@@ -60,7 +74,7 @@ const NOTE_MAX = 300
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/
 const ACHIEVEMENT_TYPES = ['single', 'progress', 'streak']
 const LEDGER_TYPES = ['earn', 'spend']
-const LEDGER_SOURCES = ['task', 'achievement', 'redeem', 'gm']
+const LEDGER_SOURCES = ['task', 'achievement', 'redeem', 'gm', 'manual']
 
 const fail = error => ({ok: false, error})
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -120,7 +134,7 @@ function normalizeTasks(input) {
     if (raw.desc !== undefined && typeof raw.desc !== 'string') return fail('任务说明必须是文字')
     const desc = trimmed(raw.desc ?? '')
     if (desc.length > DESC_MAX) return fail(`任务说明不能超过 ${DESC_MAX} 个字`)
-    if (!isInt(raw.reward, 1, 9999)) return fail('任务星光值必须是 1–9999 的整数')
+    if (!isInt(raw.reward, REWARD_MIN, REWARD_MAX)) return fail(`任务星光值必须是 ${REWARD_MIN}–${REWARD_MAX} 的整数`)
     if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return fail('任务启用状态必须是布尔值')
     tasks.push({id: raw.id, name, desc, reward: raw.reward, enabled: raw.enabled !== false, order: index})
   }
@@ -164,7 +178,7 @@ function normalizeAchievements(input) {
     const target = raw.target === undefined ? 1 : raw.target
     if (!isInt(target, 1, 999)) return fail('成就目标次数必须是 1–999 的整数')
     const reward = raw.reward
-    if (!isInt(reward, 1, 9999)) return fail('成就奖励星光必须是 1–9999 的整数')
+    if (!isInt(reward, REWARD_MIN, REWARD_MAX)) return fail(`成就奖励星光必须是 ${REWARD_MIN}–${REWARD_MAX} 的整数`)
     if (raw.repeatable !== undefined && typeof raw.repeatable !== 'boolean') return fail('成就是否可重复必须是布尔值')
     if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') return fail('成就启用状态必须是布尔值')
     const type = raw.type === undefined ? (target > 1 ? 'progress' : 'single') : raw.type
@@ -352,9 +366,11 @@ function trimLedger(ledger) {
 }
 
 // 调用方必须先改好 sb.balance；这里只负责追加流水并按双重上限截断旧记录。
-function appendLedger(sb, {at, date, type, source, amount, refId = null, note = ''}) {
+// title 是可选的流水标题（≤40 字）：只有传入时才写入字段，旧流水结构保持不变。
+function appendLedger(sb, {at, date, type, source, amount, refId = null, note = '', title}) {
   const seq = ledgerSeqOf(sb)
   const entry = {id: 'l' + seq, at, date, type, source, amount, balanceAfter: sb.balance, refId, note}
+  if (title !== undefined) entry.title = title
   sb.ledgerSeq = seq + 1
   sb.ledger.push(entry)
   trimLedger(sb.ledger)
@@ -366,7 +382,7 @@ function appendLedger(sb, {at, date, type, source, amount, refId = null, note = 
 // ---------------------------------------------------------------------------
 
 /**
- * 创建一个全新的星光银行状态（空余额、空流水、默认任务/成就池，并生成当天 3 个任务）。
+ * 创建一个全新的星光时间银行状态（空余额、空流水、默认任务/成就池，并生成当天 3 个任务）。
  * 日期无效或默认配置无效时抛出 Error（编程错误；正常存档迁移用已知合法的默认模块）。
  * @param {{date?:string, rng?:() => number, defaults?:object}} [options]
  * @returns {object} 完整的 state.starBank（见文件头结构）
@@ -401,7 +417,7 @@ export function createStarBank({date = localDateKey(), rng = Math.random, defaul
  */
 export function ensureDay(sb, date, {rng = Math.random} = {}) {
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
-  if (!isObject(sb) || !isObject(sb.config) || !Array.isArray(sb.config.tasks)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isObject(sb.config) || !Array.isArray(sb.config.tasks)) return fail('星光时间银行状态无效')
   if (sb.daily?.date === date) {
     return {ok: true, date, generated: false, appliedPending: false, tasks: sb.daily.tasks.map(copyTask)}
   }
@@ -444,7 +460,7 @@ export function completeTask(sb, taskId, {date, now = Date.now(), rng = Math.ran
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
   if (!isInt(now, 0)) return fail('时间戳无效')
   if (typeof taskId !== 'string' || !taskId) return fail('任务 id 无效')
-  if (!isObject(sb) || !isObject(sb.daily)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isObject(sb.daily)) return fail('星光时间银行状态无效')
   const ensured = ensureDay(sb, date, {rng})
   if (!ensured.ok) return ensured
   const task = sb.daily.tasks.find(item => item.id === taskId)
@@ -480,7 +496,7 @@ export function saveTaskConfig(sb, input, {date, apply = 'today', resetCompleted
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
   if (apply !== 'today' && apply !== 'next') return fail("apply 只能是 'today' 或 'next'")
   if (typeof resetCompleted !== 'boolean') return fail('resetCompleted 必须是布尔值')
-  if (!isObject(sb) || !isObject(sb.config)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isObject(sb.config)) return fail('星光时间银行状态无效')
   const normalized = normalizeTaskConfigInput(input)
   if (!normalized.ok) return normalized
   const ensured = ensureDay(sb, date, {rng})
@@ -523,7 +539,7 @@ export function saveTaskConfig(sb, input, {date, apply = 'today', resetCompleted
  * @returns {{ok:true, achievements:Array} | {ok:false, error:string}}
  */
 export function saveAchievements(sb, achievements) {
-  if (!isObject(sb) || !isObject(sb.config) || !isObject(sb.achievements)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isObject(sb.config) || !isObject(sb.achievements)) return fail('星光时间银行状态无效')
   const normalized = normalizeAchievements(achievements)
   if (!normalized.ok) return normalized
   const records = reconcileAchievementRecords(normalized.achievements, sb.achievements)
@@ -553,7 +569,7 @@ export function saveAchievements(sb, achievements) {
 export function confirmAchievement(sb, achievementId, {date, now = Date.now()} = {}) {
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
   if (!isInt(now, 0)) return fail('时间戳无效')
-  if (!isObject(sb) || !Array.isArray(sb.config?.achievements) || !isObject(sb.achievements)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !Array.isArray(sb.config?.achievements) || !isObject(sb.achievements)) return fail('星光时间银行状态无效')
   const definition = sb.config.achievements.find(item => item.id === achievementId)
   if (!definition) return fail('没有这个成就')
   if (!definition.enabled) return fail('这个成就已停用')
@@ -628,7 +644,7 @@ export function restoreDefaults(sb, {date, apply = 'today', resetCompleted = fal
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
   if (apply !== 'today' && apply !== 'next') return fail("apply 只能是 'today' 或 'next'")
   if (typeof resetCompleted !== 'boolean') return fail('resetCompleted 必须是布尔值')
-  if (!isObject(sb) || !isObject(sb.config) || !isObject(sb.achievements)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isObject(sb.config) || !isObject(sb.achievements)) return fail('星光时间银行状态无效')
   let defaults
   try {
     defaults = buildDefaultConfig()
@@ -682,7 +698,7 @@ export function restoreDefaults(sb, {date, apply = 'today', resetCompleted = fal
 export function gmAdjustStars(sb, amount, {date, now = Date.now(), note = ''} = {}) {
   if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
   if (!isInt(now, 0)) return fail('时间戳无效')
-  if (!isObject(sb) || !isInt(sb.balance, 0)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isInt(sb.balance, 0)) return fail('星光时间银行状态无效')
   if (!Number.isSafeInteger(amount) || amount === 0) return fail('调整数量必须是整数，且不能为 0')
   if (typeof note !== 'string') return fail('备注必须是文字')
   const text = note.trim()
@@ -694,6 +710,46 @@ export function gmAdjustStars(sb, amount, {date, now = Date.now(), note = ''} = 
   const entry = appendLedger(sb, {
     at: now, date, type: amount > 0 ? 'earn' : 'spend', source: 'gm', amount, refId: null,
     note: text || (amount > 0 ? 'GM 调整：增加星光' : 'GM 调整：减少星光')
+  })
+  return {ok: true, balance: sb.balance, entry: copyEntry(entry)}
+}
+
+/**
+ * 家长手动增减星光（家长后台 → 星光时间银行设置 → 星光流水页使用）。
+ * 前置条件：家长口令已由上层验证；本函数不再验证密码。银行内流水页只读，不应调用它。
+ * - direction：'add'（增加）或 'reduce'（减少）；
+ * - amount：必须是 1–100 的整数（MANUAL_ADJUST_MAX）；
+ * - reason：必填，trim 后 1–100 字；存为流水 note（前后空白去掉）；
+ * - 减少不能超过当前余额、不能为负；任何一项校验失败都返回 {ok:false,error}，且不改余额、
+ *   不写流水、不递增 ledgerSeq；
+ * - 成功：余额 ±amount；追加 source:'manual' 流水：type 为 earn/spend、amount 有符号、
+ *   refId:null、title 固定为「手动增加星光」/「手动减少星光」、note 为去空白后的原因；
+ *   返回 {ok:true, balance, entry}（entry 是副本）。
+ * @param {object} sb state.starBank（原地修改）
+ * @param {{direction:'add'|'reduce', amount:number, reason:string, date:string, now?:number}} options
+ * @returns {{ok:true, balance:number, entry:object} | {ok:false, error:string}}
+ */
+export function manualAdjustStars(sb, {direction, amount, reason, date, now = Date.now()} = {}) {
+  if (direction !== 'add' && direction !== 'reduce') return fail("增减方向只能是 'add'（增加）或 'reduce'（减少）")
+  if (!Number.isInteger(amount) || amount < MANUAL_ADJUST_MIN || amount > MANUAL_ADJUST_MAX) {
+    return fail(`手动调整数量必须是 ${MANUAL_ADJUST_MIN}–${MANUAL_ADJUST_MAX} 的整数`)
+  }
+  if (typeof reason !== 'string') return fail('请填写手动增减星光的原因')
+  const note = reason.trim()
+  if (note.length < MANUAL_REASON_MIN || note.length > MANUAL_REASON_MAX) {
+    return fail(`原因不能为空，且不能超过 ${MANUAL_REASON_MAX} 个字`)
+  }
+  if (!validDate(date)) return fail('日期格式应为本地 YYYY-M-D')
+  if (!isInt(now, 0)) return fail('时间戳无效')
+  if (!isObject(sb) || !isInt(sb.balance, 0)) return fail('星光时间银行状态无效')
+  const signed = direction === 'add' ? amount : -amount
+  const next = sb.balance + signed
+  if (!Number.isSafeInteger(next)) return fail('星光余额超出可记录范围')
+  if (next < 0) return fail(`星光余额不足，当前只有 ${sb.balance} 颗，不能减少 ${amount} 颗`)
+  sb.balance = next
+  const entry = appendLedger(sb, {
+    at: now, date, type: direction === 'add' ? 'earn' : 'spend', source: 'manual',
+    amount: signed, refId: null, note, title: MANUAL_TITLES[direction]
   })
   return {ok: true, balance: sb.balance, entry: copyEntry(entry)}
 }
@@ -722,7 +778,7 @@ export function redeemOptions(sb) {
  */
 export function canRedeem(sb, minutes) {
   if (!Number.isInteger(minutes) || !REDEEM_OPTIONS.includes(minutes)) return fail('只能兑换 5、10 或 15 分钟')
-  if (!isObject(sb) || !isInt(sb.balance, 0)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !isInt(sb.balance, 0)) return fail('星光时间银行状态无效')
   if (sb.balance < minutes) return fail(`星光不足，还差 ${minutes - sb.balance} 颗星光`)
   return {ok: true, cost: minutes}
 }
@@ -761,7 +817,7 @@ export function redeemStars(sb, minutes, {date, now = Date.now()} = {}) {
  * @returns {{ok:true, balance:number} | {ok:false, error:string}}
  */
 export function rollbackRedeem(sb, entryOrId) {
-  if (!isObject(sb) || !Array.isArray(sb.ledger) || !isInt(sb.balance, 0)) return fail('星光银行状态无效')
+  if (!isObject(sb) || !Array.isArray(sb.ledger) || !isInt(sb.balance, 0)) return fail('星光时间银行状态无效')
   const id = typeof entryOrId === 'string' ? entryOrId : entryOrId?.id
   if (typeof id !== 'string') return fail('需要提供要撤销的兑换流水')
   const last = sb.ledger[sb.ledger.length - 1]
@@ -882,7 +938,7 @@ function taskListProblem(tasks, where) {
     ids.add(task.id)
     if (typeof task.name !== 'string' || !task.name.trim() || task.name.trim().length > NAME_MAX) return `${where}名称不合法`
     if (typeof task.desc !== 'string' || task.desc.length > DESC_MAX) return `${where}说明不合法`
-    if (!isInt(task.reward, 1, 9999)) return `${where}星光值不合法`
+    if (!isInt(task.reward, REWARD_MIN, REWARD_MAX)) return `${where}星光值不合法`
     if (typeof task.enabled !== 'boolean') return `${where}启用状态不合法`
     if (!isInt(task.order, 0, MAX_CONFIG_ITEMS * 2)) return `${where}排序不合法`
   }
@@ -913,7 +969,7 @@ function achievementListProblem(achievements, where) {
     if (typeof achievement.desc !== 'string' || achievement.desc.length > DESC_MAX) return `${where}说明不合法`
     if (!isInt(achievement.stars, 1, 3)) return `${where}星级不合法`
     if (!isInt(achievement.target, 1, 999)) return `${where}目标次数不合法`
-    if (!isInt(achievement.reward, 1, 9999)) return `${where}奖励星光不合法`
+    if (!isInt(achievement.reward, REWARD_MIN, REWARD_MAX)) return `${where}奖励星光不合法`
     if (typeof achievement.repeatable !== 'boolean' || typeof achievement.enabled !== 'boolean') return `${where}开关不合法`
     if (!isInt(achievement.order, 0, MAX_CONFIG_ITEMS * 2)) return `${where}排序不合法`
     if (!ACHIEVEMENT_TYPES.includes(achievement.type)) return `${where}类型不合法`
@@ -965,6 +1021,10 @@ function ledgerProblem(sb) {
       return '流水关联项不合法'
     }
     if (entry.note !== undefined && (typeof entry.note !== 'string' || entry.note.length > NOTE_MAX)) return '流水备注不合法'
+    // title 是可选字段：旧流水没有它照常合法；存在时必须是 ≤40 字的字符串。
+    if (entry.title !== undefined && (typeof entry.title !== 'string' || entry.title.length > LEDGER_TITLE_MAX)) {
+      return '流水标题不合法'
+    }
   }
   if (ledger.length === 0) {
     if (balance !== 0) return '余额与流水不一致'
@@ -1002,7 +1062,7 @@ function starBankIssue(sb) {
     dailyIds.add(task.id)
     if (typeof task.name !== 'string' || !task.name.trim() || task.name.trim().length > NAME_MAX) return '今日任务名称不合法'
     if (typeof task.desc !== 'string' || task.desc.length > DESC_MAX) return '今日任务说明不合法'
-    if (!isInt(task.reward, 1, 9999)) return '今日任务星光值不合法'
+    if (!isInt(task.reward, REWARD_MIN, REWARD_MAX)) return '今日任务星光值不合法'
     if (typeof task.done !== 'boolean') return '今日任务完成状态不合法'
     const doneAt = task.doneAt ?? null
     if (doneAt !== null && !isInt(doneAt, 0)) return '今日任务完成时间不合法'
@@ -1036,13 +1096,13 @@ function starBankIssue(sb) {
 
 /**
  * 校验 state.starBank 的结构与不变量；有效则返回 sb（缺失的 pending / ledgerSeq 会补默认值，
- * 方便旧数据迁移），无效则抛出 `Error('星光银行记录不完整：…')`。game.validate 会调用它。
+ * 方便旧数据迁移），无效则抛出 `Error('星光时间银行记录不完整：…')`。game.validate 会调用它。
  * @param {object} sb
  * @returns {object} 同一个 sb
  */
 export function validateStarBank(sb) {
   const issue = starBankIssue(sb)
-  if (issue) throw Error('星光银行记录不完整：' + issue)
+  if (issue) throw Error('星光时间银行记录不完整：' + issue)
   if (sb.pending === undefined) sb.pending = null
   if (!Object.hasOwn(sb, 'ledgerSeq')) {
     let max = 0

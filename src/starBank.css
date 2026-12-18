@@ -1,4 +1,4 @@
-/* 星光银行界面：今日任务弹窗、任务执行锁定页、银行面板（任务 / 成就 / 兑换 / 流水）。
+/* 星光时间银行界面：今日任务弹窗、任务执行锁定页、银行面板（任务 / 成就 / 兑换 / 流水）。
    沿用 style.css 的奶油圆角面板、.big / .circle / .tabs / .balance 组件与 CSS 变量；
    只在 .sb-panel 内做局部补充，不影响其它页面。 */
 
@@ -256,10 +256,10 @@
 .sb-ach-head{display:flex;align-items:flex-start;gap:9px;min-width:0}
 .sb-ach-medal{
   flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:50%;
-  background:radial-gradient(circle at 35% 30%,#fff7c4,#ffe177 60%,#ffc34b);
-  border:2px solid #fff9dc;box-shadow:0 3px #deb064,inset 0 2px #fff7c0;
+  background:radial-gradient(circle at 35% 30%,#faf8ff,#e6e0ff 58%,#cbc2f6);
+  border:2px solid #fcfaff;box-shadow:0 3px #a99bd4,inset 0 2px #ffffff;
 }
-.sb-ach-medal .icon{width:74%;height:74%}
+.sb-ach-medal .icon{width:92%;height:92%}
 .sb-ach-title{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
 .sb-ach-name{margin:0;font-size:clamp(17px,2.5vmin,19px);line-height:1.35;color:#60331b;overflow-wrap:anywhere}
 .sb-ach-sub{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px}
@@ -419,8 +419,10 @@
 .sb-ledger-row[data-source="achievement"] .sb-ledger-icon{background:#ebe7ff;border-color:#f7f4ff;box-shadow:0 2px #b6a9dd}
 .sb-ledger-row[data-source="redeem"] .sb-ledger-icon{background:#dff8f2;border-color:#f5fffc;box-shadow:0 2px #9bd5c5}
 .sb-ledger-row[data-source="gm"] .sb-ledger-icon{background:#ffe8dc;border-color:#fff8f2;box-shadow:0 2px #dda88f}
+.sb-ledger-row[data-source="manual"] .sb-ledger-icon{background:#e8f2ff;border-color:#f8fbff;box-shadow:0 2px #a8c6e6}
 .sb-ledger-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
 .sb-ledger-note{font-size:15.5px;line-height:1.35;color:#5f371d;overflow-wrap:anywhere}
+.sb-ledger-desc{margin:1px 0 2px;font-size:13.5px;line-height:1.5;font-weight:700;color:#7b5a3f;overflow-wrap:anywhere}
 .sb-ledger-meta{display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;font-size:12.5px;font-weight:700;color:#8b6a4a}
 .sb-ledger-source{padding:1px 8px;border-radius:99px;background:#f5e9c9;font-weight:800;color:#7c5733;white-space:nowrap}
 .sb-ledger-side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px}
@@ -484,6 +486,7 @@
   .sb-ledger-row{gap:7px;padding:8px 8px}
   .sb-ledger-icon{width:32px;height:32px}
   .sb-ledger-note{font-size:14.5px}
+  .sb-ledger-desc{font-size:13px}
   .sb-amount{font-size:16px}
   .sb-lock-content{padding:14px 12px 16px;gap:9px}
   .sb-lock-task{padding:12px 12px 13px;border-radius:21px}

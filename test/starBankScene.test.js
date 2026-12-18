@@ -49,18 +49,24 @@ test('the bank has a front-door control, map pin and bank-area entry using exist
   const map=atlas(s)
   assert.ok(has(map,'go:bank'))
   assert.ok(map.includes('at-bank'))
-  assert.ok(map.includes('星光银行'))
+  assert.ok(map.includes('星光时间银行'))
   assert.ok(map.includes('i-bank'),'the map pin uses the bank icon')
   assert.equal(places.bank.icon,'bank')
-  // the in-bank room uses exactly the three agreed starBank actions + exit
-  assert.deepEqual([...bankView().matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),
-    ['starBank:owl','starBank:tasks','starBank:achievements','outside'])
+  // the in-bank room uses the agreed starBank actions + exit: the owl nudge,
+  // task stand, achievement books, two ledger entries (button + hourglass) and exit.
+  const bankActs=[...bankView().matchAll(/data-act="([^"]+)"/g)].map(m=>m[1])
+  assert.deepEqual([...new Set(bankActs)],
+    ['starBank:owl','starBank:tasks','starBank:achievements','starBank:ledger','outside'])
+  assert.equal(bankActs.filter(a=>a==='starBank:ledger').length,2,'ledger opens from the button and the hourglass')
   const html=bankView()
-  assert.ok(html.includes('猫头鹰管理员'))
+  assert.ok(html.includes('星羽'),'the owl shows the plain 星羽 nameplate')
+  assert.ok(!html.includes('猫头鹰管理员'),'the old administrator button label is gone')
   assert.ok(html.includes('今日任务'))
   assert.ok(html.includes('成就记录'))
-  assert.ok(html.includes('星光银行'))
-  assert.ok(html.includes('aria-label="和猫头鹰管理员办理星光银行"'))
+  assert.ok(html.includes('星光时间银行'))
+  assert.ok(html.includes('aria-label="摸摸星羽"'))
+  assert.ok(html.includes('aria-label="打开星光流水"'))
+  assert.ok(html.includes('aria-label="点击沙漏查看星光流水"'))
   assert.ok(html.includes('aria-label="查看今日星光任务"'))
   assert.ok(html.includes('aria-label="查看星光成就"'))
   // bank spots used by the overlay are all on the indoor floor or beside it
@@ -73,7 +79,7 @@ test('the fourth room can be reached from the bank map stop and the door is alig
   const host={dataset:{},style:{setProperty(){}},innerHTML:'',querySelectorAll:()=>[]}
   alignLand(host,{x:region[0],z:region[1]},s,false,false)
   assert.ok(host.innerHTML.includes('data-act="door:bank"'),'bank area offers the entry action')
-  assert.ok(host.innerHTML.includes('进入星光银行'))
+  assert.ok(host.innerHTML.includes('进入星光时间银行'))
   assert.equal(host.hidden,false)
   // outside the bank area the action disappears again
   alignLand(host,{x:-.66,z:1.94},s,false,false)

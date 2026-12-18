@@ -136,7 +136,7 @@ export function newGame(){
     bag:{corn:1,apple:1,yarn:1},cooking:null,
     total:0,first:0,harvests:0,rounds:0,today:'',taken:[],recent:[],
     last:null,
-    // 星光银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
+    // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
     starBank:createStarBank({date:today()})
   }
 }

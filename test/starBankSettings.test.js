@@ -4,17 +4,21 @@ import {readFileSync} from 'node:fs'
 
 import {
   createStarBank, completeTask, confirmAchievement, saveTaskConfig, saveAchievements,
-  ensureDay, validateStarBank, taskConfigForEditing, listLedger
+  ensureDay, validateStarBank, taskConfigForEditing, listLedger,
+  REWARD_MAX as CORE_REWARD_MAX, MANUAL_ADJUST_MAX as CORE_MANUAL_ADJUST_MAX,
+  MANUAL_REASON_MAX as CORE_MANUAL_REASON_MAX
 } from '../src/starBank.js'
 import {STAR_BANK_DEFAULTS} from '../src/starBankDefaults.js'
 import {
   SETTINGS_TABS, MIN_ENABLED_TASKS, MAX_FIXED_TASKS,
-  ACHIEVEMENT_TYPE_LABELS, LEDGER_SOURCE_LABELS,
+  ACHIEVEMENT_TYPE_LABELS, LEDGER_SOURCE_LABELS, REWARD_MAX,
+  MANUAL_ADJUST_MIN, MANUAL_ADJUST_MAX, MANUAL_REASON_MAX,
   normalizeTab, bankOf,
   validateTaskForm, validateAchievementForm, validateTaskDraft, validateAchievementDraft,
+  validateManualForm,
   summarizeTaskDraft, completedTasksFor, ledgerSourceLabel, formatLedgerTime,
   precheckTaskDraft, precheckAchievementDraft,
-  applyTaskDraft, applyAchievements, applyRestoreDefaults
+  applyTaskDraft, applyAchievements, applyRestoreDefaults, applyManualAdjust
 } from '../src/starBankSettings.js'
 
 const D1 = '2026-12-18'
@@ -74,11 +78,11 @@ test('bankOf 读取 s.starBank，也兼容直接传 sb；缺失返回 null', () 
   assert.equal(bankOf({starBank: null}), null)
 })
 
-test('validateTaskForm：名称/说明会 trim，星光值只接受 1–9999 整数，启停默认开启', () => {
+test('validateTaskForm：名称/说明会 trim，星光值只接受 1–100 整数，启停默认开启', () => {
   const ok = validateTaskForm({name: '  收好书包  ', desc: '  把书本和文具放回书包  ', reward: '5'})
   assert.deepEqual(ok, {ok: true, value: {name: '收好书包', desc: '把书本和文具放回书包', reward: 5, enabled: true}})
-  assert.deepEqual(validateTaskForm({name: 'x', reward: 9999, enabled: false}).value,
-    {name: 'x', desc: '', reward: 9999, enabled: false})
+  assert.deepEqual(validateTaskForm({name: 'x', reward: 100, enabled: false}).value,
+    {name: 'x', desc: '', reward: 100, enabled: false})
   assert.equal(validateTaskForm({name: 'x', reward: 1}).ok, true)
 
   for (const name of ['', '   ', undefined, 12]) {
@@ -92,11 +96,14 @@ test('validateTaskForm：名称/说明会 trim，星光值只接受 1–9999 整
   assert.equal(validateTaskForm({name: 'x', desc: '一'.repeat(300), reward: 5}).ok, true)
   assert.equal(validateTaskForm({name: 'x', desc: 5, reward: 5}).field, 'desc')
 
-  for (const reward of [0, -1, 10000, 1.5, '1.5', '', 'abc', null, undefined, NaN, Infinity]) {
+  for (const reward of [0, -1, 101, 1.5, '1.5', '', 'abc', null, undefined, NaN, Infinity]) {
     const result = validateTaskForm({name: 'x', reward})
     assert.equal(result.ok, false, '星光值应拒绝 ' + String(reward))
     assert.equal(result.field, 'reward')
   }
+  assert.match(validateTaskForm({name: 'x', reward: 101}).error, /1–100/)
+  assert.equal(REWARD_MAX, 100)
+  assert.equal(REWARD_MAX, CORE_REWARD_MAX)
   assert.equal(validateTaskForm({name: 'x', reward: '12'}).value.reward, 12)
   assert.equal(validateTaskForm({name: 'x', reward: 5, enabled: 'yes'}).ok, false)
 })
@@ -136,9 +143,11 @@ test('validateAchievementForm：星级 1–3、类型与目标约束、奖励/�
   }
   assert.equal(validateAchievementForm({name: 'x', reward: 5, stars: 3}).ok, true)
 
-  // 奖励 / 名称 / 说明 / 类型 / 布尔开关
+  // 奖励 / 名称 / 说明 / 类型 / 布尔开关（奖励上限 1–100，与核心一致）
   assert.equal(validateAchievementForm({name: 'x', reward: 0}).field, 'reward')
-  assert.equal(validateAchievementForm({name: 'x', reward: 10000}).field, 'reward')
+  assert.equal(validateAchievementForm({name: 'x', reward: 101}).field, 'reward')
+  assert.equal(validateAchievementForm({name: 'x', reward: 100}).ok, true)
+  assert.match(validateAchievementForm({name: 'x', reward: 101}).error, /1–100/)
   assert.equal(validateAchievementForm({name: '', reward: 5}).field, 'name')
   assert.equal(validateAchievementForm({name: '一'.repeat(41), reward: 5}).field, 'name')
   assert.equal(validateAchievementForm({name: 'x', desc: '一'.repeat(301), reward: 5}).field, 'desc')
@@ -158,7 +167,7 @@ test('validateTaskDraft：至少 3 个启用任务、固定任务最多 3 个且
   for (const task of twoEnabled.tasks) {
     if (disabled < 2) { task.enabled = false; disabled++ }
   }
-  assert.equal(twoEnabled.tasks.filter(task => task.enabled).length, 16)
+  assert.equal(twoEnabled.tasks.filter(task => task.enabled).length, draft.tasks.length - 2)
   const almost = clone(draft)
   for (const task of almost.tasks) task.enabled = false
   almost.tasks[0].enabled = true
@@ -426,24 +435,27 @@ test('applyTaskDraft 失败时返回核心错误且不改状态', () => {
   forbidden(sb, () => applyTaskDraft(state, taskDraftOf(sb), {date: D1, apply: 'later', rng: () => 0}), /today/)
 })
 
-test('applyAchievements：立即保存，同 id 进度保留，删除的定义丢弃，新增从 0 开始', () => {
+test('applyAchievements：立即保存，同一条成就进度保留，删除的定义丢弃，新增从 0 开始', () => {
   const sb = fresh()
-  // 先推进一个进度型成就，再调整名字/奖励
-  const progressId = 'challenge_mario_maps'
+  // 默认池：challenge_pool_mt0xrd3b(streak 7)、ach_1(streak 3)、ach_2(single)、ach_3(single)。
+  // 先推进同一条连续成就，再调整它的名字/奖励/目标。
+  const progressId = 'ach_1'
   const advanced = confirmAchievement(sb, progressId, {date: D1, now: NOW})
   assert.equal(advanced.ok, true)
   assert.equal(advanced.progress, 1)
+  assert.equal(advanced.completed, false)
   const recordBefore = clone(sb.achievements[progressId])
-  const removedId = 'challenge_pool_mt13yhss'
+  assert.equal(recordBefore.lastConfirmDate, D1)
+  const removedId = 'ach_3'
   assert.ok(sb.achievements[removedId])
 
   const draft = achDraftOf(sb)
   const target = draft.find(item => item.id === progressId)
-  target.name = '换了个名字的进度成就'
+  target.name = '换了个名字的连续成就'
   target.reward = 12
   target.target = 4
   const custom = {
-    id: 'ach_1', name: '自定义新成就', desc: '每天确认一次', stars: 2, target: 2, reward: 6,
+    id: 'ach_custom_1', name: '自定义新成就', desc: '每天确认一次', stars: 2, target: 2, reward: 6,
     repeatable: true, enabled: true, type: 'progress'
   }
   draft.push(custom)
@@ -454,18 +466,18 @@ test('applyAchievements：立即保存，同 id 进度保留，删除的定义�
   assert.equal(result.ok, true)
   assert.equal(sb.config.achievements.length, trimmed.length)
   const saved = sb.config.achievements.find(item => item.id === progressId)
-  assert.equal(saved.name, '换了个名字的进度成就')
+  assert.equal(saved.name, '换了个名字的连续成就')
   assert.equal(saved.reward, 12)
   assert.equal(saved.target, 4)
   assert.equal(saved.order, trimmed.findIndex(item => item.id === progressId))
-  // 同 id 的进度 / 完成次数 / 连续确认日期保留（目标变大时进度仍保留）
+  // 继续编辑同一条（同 id）：进度 / 完成次数 / 连续确认日期保留（目标变大时进度仍保留）
   assert.equal(sb.achievements[progressId].progress, recordBefore.progress)
   assert.equal(sb.achievements[progressId].completed, recordBefore.completed)
   assert.equal(sb.achievements[progressId].completedCount, recordBefore.completedCount)
   assert.equal(sb.achievements[progressId].lastConfirmDate, recordBefore.lastConfirmDate)
   // 被删除定义的进度记录丢弃；新增定义从 0 开始
   assert.equal(Object.hasOwn(sb.achievements, removedId), false)
-  assert.deepEqual(sb.achievements.ach_1, {progress: 0, completed: false, completedCount: 0, lastConfirmDate: ''})
+  assert.deepEqual(sb.achievements.ach_custom_1, {progress: 0, completed: false, completedCount: 0, lastConfirmDate: ''})
   assert.equal(sb.balance, before.balance, '保存成就配置本身不发星光')
   assert.deepEqual(sb.ledger, before.ledger)
   assert.doesNotThrow(() => validateStarBank(sb))
@@ -485,12 +497,12 @@ test('applyAchievements：失败返回核心错误且不改状态', () => {
   assert.equal(applyAchievements({}, achDraftOf(sb)).ok, false)
 })
 
-test('applyRestoreDefaults 今日生效：恢复默认任务/成就，余额与流水保留，进度按 id 保留', () => {
+test('applyRestoreDefaults 今日生效：恢复默认任务/成就，余额与流水保留，同一条成就进度保留', () => {
   const sb = fresh()
   // 造一点星光、流水与自定义配置
   const done = sb.daily.tasks[0]
   assert.equal(completeTask(sb, done.id, {date: D1, now: NOW}).ok, true)
-  assert.equal(confirmAchievement(sb, 'challenge_mario_maps', {date: D1, now: NOW + 10}).ok, true)
+  assert.equal(confirmAchievement(sb, 'ach_1', {date: D1, now: NOW + 10}).ok, true)
 
   const customTasks = taskDraftOf(sb)
   customTasks.tasks[0].name = '自定义任务名'
@@ -500,12 +512,12 @@ test('applyRestoreDefaults 今日生效：恢复默认任务/成就，余额与�
   const customAch = achDraftOf(sb)
   customAch[0].name = '自定义成就名'
   customAch.push({id: 'ach_custom', name: '临时成就', desc: '', stars: 1, target: 1, reward: 1, repeatable: false, enabled: true, type: 'single'})
-  const removedId = 'challenge_pool_mt0xrd3b'
+  const removedId = 'ach_3'
   assert.equal(saveAchievements(sb, customAch.filter(item => item.id !== removedId)).ok, true)
 
   const balanceBefore = sb.balance
   const ledgerBefore = clone(sb.ledger)
-  const progressBefore = clone(sb.achievements.challenge_mario_maps)
+  const progressBefore = clone(sb.achievements.ach_1)
 
   const result = applyRestoreDefaults(wrap(sb), {date: D1, apply: 'today', resetCompleted: false, rng: () => 0})
   assert.equal(result.ok, true)
@@ -517,11 +529,12 @@ test('applyRestoreDefaults 今日生效：恢复默认任务/成就，余额与�
   assert.equal(sb.config.achievements[0].name, STAR_BANK_DEFAULTS.achievements[0].name)
   assert.equal(sb.balance, balanceBefore, '余额保留')
   assert.deepEqual(sb.ledger, ledgerBefore, '流水保留')
-  // 同 id 进度保留；被删除的默认 id 对应自定义记录丢弃；自定义 id 记录丢弃
-  assert.equal(sb.achievements.challenge_mario_maps.progress, progressBefore.progress)
-  assert.equal(sb.achievements.challenge_mario_maps.completedCount, progressBefore.completedCount)
+  // 同一条（同 id）成就进度保留；被删掉的默认成就重建后从 0 开始；自定义成就记录丢弃
+  assert.equal(sb.achievements.ach_1.progress, progressBefore.progress)
+  assert.equal(sb.achievements.ach_1.completedCount, progressBefore.completedCount)
+  assert.equal(sb.achievements.ach_1.lastConfirmDate, progressBefore.lastConfirmDate)
   assert.equal(Object.hasOwn(sb.achievements, 'ach_custom'), false)
-  assert.equal(Object.hasOwn(sb.achievements, removedId), true, '默认配置里的同 id 重新建立记录')
+  assert.equal(Object.hasOwn(sb.achievements, removedId), true, '默认方案里的同一条成就重新建立记录')
   assert.deepEqual(sb.achievements[removedId], {progress: 0, completed: false, completedCount: 0, lastConfirmDate: ''})
   assert.doesNotThrow(() => validateStarBank(sb))
 })
@@ -583,12 +596,13 @@ test('completedTasksFor：只认 sb.daily 当天快照中 done 的任务', () =>
   assert.deepEqual(completedTasksFor(null), [])
 })
 
-test('ledgerSourceLabel / LEDGER_SOURCE_LABELS：流水来源中文标签', () => {
-  assert.deepEqual(LEDGER_SOURCE_LABELS, {task: '任务奖励', achievement: '成就奖励', redeem: '兑换游玩', gm: 'GM 调整'})
+test('ledgerSourceLabel / LEDGER_SOURCE_LABELS：流水来源中文标签（含手动调整）', () => {
+  assert.deepEqual(LEDGER_SOURCE_LABELS, {task: '任务奖励', achievement: '成就奖励', redeem: '兑换游玩', gm: 'GM 调整', manual: '手动调整'})
   assert.equal(ledgerSourceLabel({source: 'task'}), '任务奖励')
   assert.equal(ledgerSourceLabel({source: 'achievement'}), '成就奖励')
   assert.equal(ledgerSourceLabel({source: 'redeem'}), '兑换游玩')
   assert.equal(ledgerSourceLabel({source: 'gm'}), 'GM 调整')
+  assert.equal(ledgerSourceLabel({source: 'manual'}), '手动调整')
   assert.equal(ledgerSourceLabel({source: 'unknown'}), '星光变动')
   assert.equal(ledgerSourceLabel(null), '星光变动')
 })
@@ -613,6 +627,152 @@ test('listLedger 与展示顺序：最新流水在前（界面按此渲染）', 
 })
 
 // ---------------------------------------------------------------------------
+// 奖励上限 1–100 / 手动增减星光（仅家长后台设置）
+// ---------------------------------------------------------------------------
+
+test('奖励上限 1–100：表单、整份草稿与核心预检一致拒绝 101', () => {
+  assert.equal(REWARD_MAX, 100)
+  assert.equal(MANUAL_ADJUST_MIN, 1)
+  assert.equal(MANUAL_ADJUST_MAX, 100)
+  assert.equal(MANUAL_ADJUST_MAX, CORE_MANUAL_ADJUST_MAX)
+  assert.equal(MANUAL_REASON_MAX, 100)
+  assert.equal(MANUAL_REASON_MAX, CORE_MANUAL_REASON_MAX)
+
+  const sb = fresh()
+  const draft = taskDraftOf(sb)
+  draft.tasks[0].reward = 101
+  assert.match(validateTaskDraft(draft), /1–100/)
+  const taskPre = precheckTaskDraft(wrap(sb), draft, D1)
+  assert.equal(taskPre.ok, false)
+  assert.match(taskPre.error, /1–100/)
+
+  const ach = achDraftOf(sb)
+  ach[0].reward = 101
+  assert.match(validateAchievementDraft(ach), /1–100/)
+  const achPre = precheckAchievementDraft(wrap(sb), ach)
+  assert.equal(achPre.ok, false)
+  assert.match(achPre.error, /1–100/)
+
+  // 恰好 100 合法；默认池的奖励都 ≤ 100
+  draft.tasks[0].reward = 100
+  ach[0].reward = 100
+  assert.equal(validateTaskDraft(draft), '')
+  assert.equal(validateAchievementDraft(ach), '')
+  assert.ok(STAR_BANK_DEFAULTS.tasks.every(task => task.reward >= 1 && task.reward <= 100))
+  assert.ok(STAR_BANK_DEFAULTS.achievements.every(item => item.reward >= 1 && item.reward <= 100))
+})
+
+test('validateManualForm：方向、数量 1–100 整数、原因必填 1–100 字', () => {
+  assert.deepEqual(
+    validateManualForm({direction: 'add', amount: '10', reason: '  今天主动整理书桌  '}),
+    {ok: true, value: {direction: 'add', amount: 10, reason: '今天主动整理书桌'}}
+  )
+  assert.deepEqual(
+    validateManualForm({direction: 'reduce', amount: 100, reason: '兑换时间'}).value,
+    {direction: 'reduce', amount: 100, reason: '兑换时间'}
+  )
+  assert.equal(validateManualForm({direction: 'add', amount: 1, reason: '一'.repeat(100)}).ok, true)
+
+  for (const direction of ['', 'later', undefined, null]) {
+    const result = validateManualForm({direction, amount: 5, reason: 'x'})
+    assert.equal(result.ok, false)
+    assert.equal(result.field, 'direction')
+  }
+  for (const amount of [0, 101, -1, 1.5, '1.5', '', 'abc', null, undefined, NaN, Infinity]) {
+    const result = validateManualForm({direction: 'add', amount, reason: 'x'})
+    assert.equal(result.ok, false, '数量应拒绝 ' + String(amount))
+    assert.equal(result.field, 'amount')
+  }
+  for (const reason of ['', '   ', undefined, null, 5, '一'.repeat(101)]) {
+    const result = validateManualForm({direction: 'add', amount: 5, reason})
+    assert.equal(result.ok, false, '原因应拒绝 ' + String(reason))
+    assert.equal(result.field, 'reason')
+  }
+})
+
+test('applyManualAdjust：增加/减少写入 manual 流水（title + 原因），余额正确且校验通过', () => {
+  const sb = fresh()
+  const state = wrap(sb)
+  // 先有一条旧流水（任务奖励，无 title），确认旧流水不受影响
+  assert.equal(completeTask(sb, sb.daily.tasks[0].id, {date: D1, now: NOW}).ok, true)
+  const startBalance = sb.balance
+  assert.equal(sb.ledger.length, 1)
+
+  const added = applyManualAdjust(state, {direction: 'add', amount: 10, reason: '  今天主动整理书桌  ', date: D1, now: NOW + 1000})
+  assert.equal(added.ok, true)
+  assert.equal(added.balance, startBalance + 10)
+  assert.equal(sb.balance, startBalance + 10)
+  assert.deepEqual({
+    source: added.entry.source, type: added.entry.type, amount: added.entry.amount,
+    title: added.entry.title, note: added.entry.note, balanceAfter: added.entry.balanceAfter,
+    date: added.entry.date, at: added.entry.at
+  }, {
+    source: 'manual', type: 'earn', amount: 10,
+    title: '手动增加星光', note: '今天主动整理书桌', balanceAfter: startBalance + 10,
+    date: D1, at: NOW + 1000
+  })
+  assert.equal(ledgerSourceLabel(added.entry), '手动调整')
+  assert.equal(sb.ledger.length, 2)
+  assert.doesNotThrow(() => validateStarBank(sb))
+
+  const reduced = applyManualAdjust(state, {direction: 'reduce', amount: 5, reason: '兑换了额外时间', date: D1, now: NOW + 2000})
+  assert.equal(reduced.ok, true)
+  assert.equal(sb.balance, startBalance + 5)
+  assert.deepEqual({
+    source: reduced.entry.source, type: reduced.entry.type, amount: reduced.entry.amount,
+    title: reduced.entry.title, note: reduced.entry.note, balanceAfter: reduced.entry.balanceAfter
+  }, {source: 'manual', type: 'spend', amount: -5, title: '手动减少星光', note: '兑换了额外时间', balanceAfter: startBalance + 5})
+
+  const ledger = listLedger(sb)
+  assert.equal(ledger.length, 3)
+  assert.equal(ledger[0].title, '手动减少星光')
+  assert.equal(ledger[0].note, '兑换了额外时间')
+  assert.equal(ledger[1].title, '手动增加星光')
+  assert.equal(ledger[1].note, '今天主动整理书桌')
+  // 旧流水照常：来源 task、没有 title
+  assert.equal(ledger[2].source, 'task')
+  assert.equal(ledger[2].title, undefined)
+  assert.doesNotThrow(() => validateStarBank(sb))
+})
+
+test('applyManualAdjust：非法数量/空原因/余额不足失败且不改余额、不改流水', () => {
+  const sb = fresh()
+  assert.equal(applyManualAdjust(wrap(sb), {direction: 'add', amount: 5, reason: '先加 5', date: D1, now: NOW}).ok, true)
+  const before = clone(sb)
+  const cases = [
+    [{direction: 'add', amount: 0, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: 101, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: -5, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: 5, reason: '   '}, /原因/],
+    [{direction: 'add', amount: 5, reason: '一'.repeat(101)}, /100/],
+    [{direction: 'reduce', amount: 6, reason: '余额不够'}, /余额不足/],
+    [{direction: 'reduce', amount: 100, reason: '余额不够'}, /余额不足/]
+  ]
+  for (const [input, pattern] of cases) {
+    const result = applyManualAdjust(wrap(sb), {...input, date: D1, now: NOW + 1})
+    assert.equal(result.ok, false)
+    assert.match(result.error, pattern)
+    assert.equal(sb.balance, before.balance)
+    assert.equal(sb.ledger.length, before.ledger.length)
+    assert.equal(sb.ledgerSeq, before.ledgerSeq)
+    assert.deepEqual(sb, before, '失败不能改余额/流水/序号')
+  }
+
+  // 非法日期也由核心拒绝且不改状态
+  forbidden(sb, () => applyManualAdjust(wrap(sb), {direction: 'add', amount: 1, reason: 'x', date: 'bad', now: NOW}), /日期/)
+  assert.equal(applyManualAdjust({}, {direction: 'add', amount: 1, reason: 'x', date: D1}).ok, false)
+
+  // 边界：恰好把余额减到 0 合法
+  const all = applyManualAdjust(wrap(sb), {direction: 'reduce', amount: 5, reason: '全部减完', date: D1, now: NOW + 2})
+  assert.equal(all.ok, true)
+  assert.equal(sb.balance, 0)
+  assert.equal(all.entry.amount, -5)
+  assert.equal(all.entry.title, '手动减少星光')
+  assert.equal(all.entry.balanceAfter, 0)
+  assert.doesNotThrow(() => validateStarBank(sb))
+})
+
+// ---------------------------------------------------------------------------
 // 静态约束：不使用 prompt / confirm / 原生 select / 外部资源，确实调用核心与 today()
 // ---------------------------------------------------------------------------
 
@@ -621,9 +781,11 @@ test('组件源码约束：原生 dialog + 核心 API + today()，不使用 prom
   assert.ok(source.includes("from './starBank.js'"))
   assert.ok(source.includes("from './game.js'"))
   assert.ok(source.includes('today()'))
-  for (const fn of ['saveTaskConfig', 'saveAchievements', 'restoreDefaults', 'listLedger', 'taskConfigForEditing', 'nextStarBankId']) {
+  for (const fn of ['saveTaskConfig', 'saveAchievements', 'restoreDefaults', 'manualAdjustStars', 'listLedger', 'taskConfigForEditing', 'nextStarBankId']) {
     assert.ok(source.includes(fn + '('), '应调用核心函数 ' + fn)
   }
+  assert.ok(source.includes('applyManualAdjust'))
+  assert.ok(source.includes('validateManualForm'))
   assert.ok(source.includes('createStarBankSettings'))
   assert.ok(source.includes('showModal()'), '使用原生 dialog.showModal()')
   assert.ok(source.includes('document.createElement(\'dialog\')'))
@@ -654,4 +816,72 @@ test('样式源码约束：带作用域、44px 触控目标、减少动效与无
   assert.equal(/@import\b/i.test(css), false)
   assert.equal(/@font-face\b/i.test(css), false)
   assert.equal(/url\s*\(/i.test(css), false)
+})
+
+test('独立保存：无跨池未保存警告；成功后保留页签并用面板内提示；关闭仍提醒', () => {
+  const source = readFileSync(new URL('../src/starBankSettings.js', import.meta.url), 'utf8')
+  // 删除旧的两处跨池提示（保存一边不再以“关闭并丢失另一边”警告）
+  assert.equal(source.includes('成就配置还有未保存的修改'), false)
+  assert.equal(source.includes('任务池还有未保存的修改'), false)
+  assert.equal(source.includes('保存成就并关闭'), false)
+  assert.equal(source.includes('继续保存任务'), false)
+  // 保存成功分流：任务只刷新任务草稿，成就只刷新成就草稿；不再走关闭的 finishAfterSave
+  assert.equal(source.includes('finishAfterSave'), false)
+  assert.ok(source.includes('function afterTaskSaved('))
+  assert.ok(source.includes('function afterAchievementsSaved('))
+  assert.ok(source.includes('refreshTaskDraft(sb)'))
+  assert.ok(source.includes('refreshAchDraft(sb)'))
+  assert.ok(source.includes('afterTaskSaved(text)'))
+  assert.ok(source.includes('afterAchievementsSaved(\'成就配置已保存，立即生效\')'))
+  // 面板内可见成功反馈 + 焦点
+  assert.ok(source.includes('data-sb-success'))
+  assert.ok(source.includes('role="status"'))
+  assert.ok(source.includes('class="sb-success"'))
+  assert.ok(source.includes('focusSuccess()'))
+  // 关闭时若有任一边未保存仍会确认
+  assert.ok(source.includes('if (hasUnsaved())'))
+  assert.ok(source.includes('放弃未保存的修改？'))
+  // 恢复默认仍同时影响两池并保留提醒
+  assert.ok(source.includes('恢复默认会同时重置任务池与成就配置'))
+  assert.ok(source.includes('恢复默认会丢弃未保存的修改'))
+})
+
+test('文案与图标：删掉重建直白说明、无 id 技术词；成就页签用 medal；全部更名星光时间银行', () => {
+  const source = readFileSync(new URL('../src/starBankSettings.js', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../src/starBankSettings.css', import.meta.url), 'utf8')
+  // 直白说法，不再解释“同 id”
+  assert.equal(source.includes('同 id'), false)
+  assert.ok(source.includes('继续编辑同一条星光成就'))
+  assert.ok(source.includes('删掉重建就算新的一条，进度从 0 开始'))
+  assert.ok(source.includes('删掉后重新新增，就算名字一样，也算一条新任务'))
+  // 成就配置页签与成就空状态使用小奖章图标
+  assert.ok(source.includes("tabButton('achievements', 'medal', '成就配置')"))
+  assert.ok(source.includes("icon('medal') + '<strong>还没有配置成就</strong>"))
+  // 全部更名：用户可见“星光银行”已全部改为“星光时间银行”，且没有重复的“时间时间”
+  for (const text of [source, css]) {
+    assert.equal(text.includes('星光银行'), false)
+    assert.equal(text.includes('星光时间时间银行'), false)
+    assert.ok(text.includes('星光时间银行'))
+  }
+  assert.ok(source.includes('家长后台 · 星光时间银行'))
+  assert.ok(source.includes('星光时间银行设置'))
+  // 奖励提示 1–100；不残留旧上限 9999
+  assert.equal(source.includes('9999'), false)
+  assert.ok(source.includes('星光值需要是 1–100 的整数'))
+  assert.ok(source.includes('奖励星光需要是 1–100 的整数'))
+  // 手动增减只在设置流水页：按钮/表单/核心调用/标题展示
+  assert.ok(source.includes('data-sb-act="manual-open"'))
+  assert.ok(source.includes('data-sb-manual-form'))
+  assert.ok(source.includes('手动增加星光'))
+  assert.ok(source.includes('手动减少星光'))
+  assert.ok(source.includes('applyManualAdjust(state'))
+  assert.ok(source.includes('entry.title'))
+  assert.ok(css.includes('.sb-manual'))
+  assert.ok(css.includes('.sb-manual-form'))
+  // 任务勾选与星光值输入框顶部对齐的布局钩子（实测另由浏览器 e2e 验证）
+  assert.ok(source.includes('sb-form-grid sb-task-grid'))
+  assert.ok(source.includes('sb-enable-cell'))
+  assert.ok(css.includes('.sb-enable-cell'))
+  assert.ok(css.includes('padding-top: calc(1.4em * .82 + 5px - 10px)'))
+  assert.ok(css.includes('.sb-form-grid.sb-task-grid'))
 })

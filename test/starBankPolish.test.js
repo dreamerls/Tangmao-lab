@@ -302,21 +302,31 @@ test('main.js removes star-bank speech but keeps effects, music and non-star rea
   assert.ok(main.includes("message('成就达成！星光 +'+result.reward,'star',2500)"))
   assert.ok(main.includes("if(!quiet)message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2700)"))
   assert.ok(main.includes("message('兑换成功！今天增加 '+minutes+' 分钟游玩时间','star',2800)"))
-  // 到达星光银行的到站提示同样不带 voice（其它地点仍保留 point.line 朗读）。
+  // 到达星光时间银行的到站提示同样不带 voice（其它地点仍保留 point.line 朗读）。
   assert.ok(main.includes("else if(k==='bank')message(point.name+'到啦！',point.icon,1750)"))
   assert.ok(main.includes("else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)"))
   // 任务取消确认静默；其它 askFirst 仍按默认朗读。
   assert.ok(main.includes("askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true),{speak:false})"))
   assert.ok(main.includes("askFirst(askBox,prompt,()=>run(value,true))"))
   assert.ok(main.includes("askFirst(askBox,confirmation(s,act,k,page),()=>run('play:'+k,true))"))
-  // case 'say' 对星光房间/页面静默保护。
-  assert.ok(main.includes("if(room==='bank'||['bank','starTasks','taskLock','starBank'].includes(page))break"))
+  // case 'say' 只按星光页面静默（语音审计修复：银行房间内打开设置等非星光页面仍可朗读）。
+  assert.ok(main.includes("if(['bank','starTasks','taskLock','starBank'].includes(page))break"))
+  assert.ok(!main.includes("if(room==='bank'||['bank','starTasks','taskLock','starBank'].includes(page))break"))
   // 音效 / 音乐 / 其它页面朗读保留。
   assert.ok((main.match(/play\('starEarn'\)/g) || []).length >= 3)
   assert.ok(main.includes("play('owl')"))
   assert.ok(main.includes('say(skillSpeech[Number(k)])'))
   assert.ok(main.includes("say('欢迎光临！点机器人，看看有什么好东西吧！')"))
   assert.ok(main.includes("say('出发啦！')"))
+  // 语音审计修复：玩具箱「再听一遍」与确认弹窗「再听一遍」在静音时先开声音。
+  assert.ok(main.includes("if(act==='toyVoice'){\n    if(!s.sound){s.sound=true;configureAudio(s);commit()}\n    say(toyRead);return\n  }"))
+  const askBoxClick = main.indexOf('askBox.addEventListener(\'click\'')
+  assert.ok(askBoxClick >= 0, 'askFirst listen button gets a capture handler that enables sound first')
+  const askBoxChunk = main.slice(askBoxClick, askBoxClick + 320)
+  assert.ok(askBoxChunk.includes("closest?.('[data-act=\"listenAsk\"]')"))
+  assert.ok(askBoxChunk.includes('s.sound=true'))
+  assert.ok(askBoxChunk.includes('configureAudio(s)'))
+  assert.ok(askBoxChunk.includes('},true)'))
   // playClock 传入 onAddTime 回调；已有原生 dialog[open] 时忽略；不加回调的旧调用不再存在。
   assert.ok(main.includes('const playClock=createPlayClock({onAddTime:()=>{'))
   assert.ok(main.includes("if(document.querySelector('dialog[open]'))return"))

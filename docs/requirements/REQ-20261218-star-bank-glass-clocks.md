@@ -1,9 +1,10 @@
-# 需求：星光银行数字钟实装（深墨绿玻璃 + 加大间距）与每次入店随机重排
+# 需求：星光时间银行数字钟实装（深墨绿玻璃 + 加大间距）与每次入店随机重排
 
 > 提出日期：2026-12-18
 > 提出人：用户（认可静态参考图后确认）
 > 需求状态：已确认（2026-12-18，“认可参考图…可以开始实装样式效果”）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 5 节
+> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**536/37**；本文件旧默认/旧交互/旧名称仅作历史。
 > 风险等级：L2（数字钟视觉重做 + 入店随机行为；不改其它规则、存档、交互）
 > 关联：静态参考图 `/tmp/star-clock-reference/digital-clocks-reference.png`、`REQ-20261218-star-bank-flip-clocks.md`、`docs/03` §10、`docs/11` §6 第 8 条
 
@@ -82,7 +83,7 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | `npm test`：**516 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`test/starBankInteriorRevision.test.js` **15/15**（新增 4 项：26 个 ink-glass 钟元数据/无奶油残留/左金右薄荷/盒列不碰；顶部唯一居中 `wallHMS` 2.16×.66 与桌面 1.2×.48；2 live fake-now 走时/跨午夜/reduced-motion/Node DataTexture fallback；`pickBoxTimes`、`rerollClocks`、`createBankEntryGate` 序列、`world.setHome`/`home.rerollBankClocks` 接线、`bankView` 的 `data-glass-clocks`）。其余：`starBankScene` 10、`starBankView` 14、`starBankPolish` 7、`playLimit` 28、`indoorWalk` 12（5 顶层）均通过。较上轮 512：仅 `starBankInteriorRevision` 11→15（+4），文件仍 36。 |
+| 自动化测试 | `npm test`：**516 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`test/starBankInteriorRevision.test.js` **15/15**（新增 4 项：26 个 ink-glass 钟元数据/无奶油残留/左金右薄荷/盒列不碰；顶部唯一居中 `wallHMS` 2.16×.66 与桌面 1.2×.48；2 live fake-now 走时/跨午夜/reduced-motion/Node DataTexture fallback；`pickBoxTimes`、`rerollClocks`、`createBankEntryGate` 序列、`world.setHome`/`home.rerollBankClocks` 接线、`bankView` 的 `data-glass-clocks`）。其余：`starBankScene` 10、`starBankView` 14、`starBankPolish` 7、`playLimit` 28、`indoorWalk` 12（5 顶层）均通过。较上轮 512：仅 `starBankInteriorRevision` 11→15（+4），文件仍 36（2026-12-18 时；2026-12-19 后 536/37，见 `REQ-20261219-star-time-bank-polish.md` §5）。 |
 | 构建 | `npm run build` 成功：`/tmp/star-v7-interior/build.log`（Vite 7.3.8，102 modules，1.21s，**1,670.85 kB**，gzip 647.70 kB）；`npm run build:site` 成功：`build-site.log`（1.29s，**1,448.84 kB**，gzip 480.05 kB + manifest/4 图标）；仓库最新 `dist/index.html` **1,670,849 B**、`play/index.html` **1,448,837 B**（22:49:26–28）。 |
 | 截图/亮度 | `/tmp/star-v7-interior/`：`bank-1280x800-day/night.png`、`bank-390x844-day/night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`（store 176.8 / bank day **169.4** / night **169.6**，约 −4.2%）、`top-clock-closeup-1280.png`、`top-clock-wide-1280.png`、`top-clock-night-closeup-1280.png`、`desk-clock-closeup-1280.png`、`archive-boxes-left/right-closeup-1280.png`、`clock-wall-closeup-1280.png`、`counter-closeup-1280.png`、`owl-closeup-1280.png`、`reroll-first-entry-1280.png`、`reroll-reentry-1280.png`、`reroll-archive-compare-1280.png`、`interaction/` **28 张**（`final-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。 |
 | 真实构建交互 | 5179 真实构建 4 套（1280×800 / 390×844 × day/night）全流程：三热点/任务锁/取消/出门，`errors=0`、DOM 无重叠。`/tmp/star-v7-interior/reroll-e2e.mjs`（`reroll-e2e.log`）：首进 24 个唯一且 ≠ 初始默认（sample `12:30,15:34,02:37,07:27`）；开 owl/成就/tasks→taskStart→锁→取消→exit 后 `sameAsA=true`（不重排）；出门再进 `differentFromA=true`、24 唯一（sample `19:08,04:00,23:51,01:04`）；再进后开/关面板 `sameAsE=true`；第三进 `differentFromE=true`、`differentFromA=true`、24 唯一（sample `19:54,23:29,21:53,00:25`）；archive 区域截图 byte-diff **23429/405000**（确有变化）；`ok:true`、`errors:[]`。 |
@@ -96,5 +97,5 @@
 - **坐标微调**：为放大玻璃钟，台面物 x=-3.93/-3.33/-2.70/-1.50/1.50/2.70/3.33/3.93；怀表 ±6.05、小沙漏 ±5.70；`bankSpots`/热区/标签/DOM rects 不变。
 - **`archiveClockTimes` 语义变化**：不再是一组固定不变的常量/固定 seed 集合；首建给初始随机值，**每次真正进入银行内部重排**，原地更新（可变 export）。开/关面板等 `setHome` 不触发；离开再进再变；重排只影响显示与 `data-glass-clocks` 元数据，不写存档。`pickBoxTimes` 保证 24 个合法唯一、避开当前本地分钟、集合≠上一次；退化随机源有 +17min 确定性 fallback。
 - **`data-glass-clocks`**：`.bank-world` 上不可见字符串属性（当前 24 盒时间逗号连接），仅供 e2e/调试读取；不改变可见 UI、aria、热区或布局。
-- **旧口径作废**：第五轮奶油翻页（`FLIP_*`、`flipClocks`、旧 27 钟、1.43×.58/1.78×.58/1.0×.44、盒 1.0×.50/屏 .92×.36、±1.55/±.52、±1.72 等）及更早七段/暗屏数字钟描述全部被第六轮取代；`flip-clocks`、`clock-hall`、`archive-room`、`interior-v2`、`visual-revision`、`20261217` 的旧数字钟/固定随机/坐标/亮度描述保留为历史并已加第六轮指向；当前测试仍 **516/36**。
+- **旧口径作废**：第五轮奶油翻页（`FLIP_*`、`flipClocks`、旧 27 钟、1.43×.58/1.78×.58/1.0×.44、盒 1.0×.50/屏 .92×.36、±1.55/±.52、±1.72 等）及更早七段/暗屏数字钟描述全部被第六轮取代；`flip-clocks`、`clock-hall`、`archive-room`、`interior-v2`、`visual-revision`、`20261217` 的旧数字钟/固定随机/坐标/亮度描述保留为历史并已加第六轮指向；当前测试 2026-12-19 后为 **536/37**。
 - **未做/待验收**：HarmonyOS 真机；`star-bank` 未合并；本轮文档同步未重跑构建/截图/e2e（`npm test` 已实跑 516），核对的是 `/tmp/star-v7-interior/` 验收产物、构建日志与仓库最新 `dist/play` 时间戳/内容；5173 未由文档同步独立复验（真实构建用 5179 静态服务）。以本文与当前源码为准。

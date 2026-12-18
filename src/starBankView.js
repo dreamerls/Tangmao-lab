@@ -1,4 +1,4 @@
-// 星光银行 · 纯视图模块（只拼 HTML 字符串：不碰 DOM / 存储 / 业务流程 / 家长 PIN）。
+// 星光时间银行 · 纯视图模块（只拼 HTML 字符串：不碰 DOM / 存储 / 业务流程 / 家长 PIN）。
 //
 // 由 main.js 在 show() / makePanel 中接线（建议）：
 //   page === 'starTasks'     -> starTasksView(s)                           今日星光任务弹窗
@@ -36,7 +36,7 @@ export const STAR_BANK_SECTIONS = Object.freeze(['tasks', 'ach-all', 'ach-todo',
 /** 四个页签（成就筛选的当前项会高亮「星光成就」页签）。 */
 export const STAR_BANK_TABS = Object.freeze([
   {id: 'tasks', label: '今日任务', icon: 'star', action: 'starBank:tasks'},
-  {id: 'ach-all', label: '星光成就', icon: 'starwing', action: 'starBank:ach-all'},
+  {id: 'ach-all', label: '星光成就', icon: 'medal', action: 'starBank:ach-all'},
   {id: 'exchange', label: '兑换时间', icon: 'clock', action: 'starBank:exchange'},
   {id: 'ledger', label: '星光流水', icon: 'book', action: 'starBank:ledger'}
 ])
@@ -160,7 +160,7 @@ function taskCard(task, index) {
  */
 export function starTaskList(s) {
   const summary = dailySummary(sbOf(s))
-  if (!summary.tasks.length) return emptyState('今天还没有星光任务', '请家长在星光银行设置里看看任务池。', 'starwing')
+  if (!summary.tasks.length) return emptyState('今天还没有星光任务', '请家长在星光时间银行设置里看看任务池。', 'starwing')
   return '<div class="sb-task-list" role="list" aria-label="今日星光任务">' +
     summary.tasks.map((task, index) => taskCard(task, index)).join('') + '</div>'
 }
@@ -180,7 +180,7 @@ function taskSummaryHtml(summary) {
 
 function tasksRead(s) {
   const summary = dailySummary(sbOf(s))
-  if (!summary.tasks.length) return '今天还没有星光任务。请家长在星光银行设置里看看任务池。'
+  if (!summary.tasks.length) return '今天还没有星光任务。请家长在星光时间银行设置里看看任务池。'
   const parts = summary.tasks.map(task => {
     const name = text(task?.name).trim() || '未命名任务'
     return name + '，' + Math.max(0, intOr(task?.reward, 0)) + ' 颗星光，' + (task?.done === true ? '已做完' : '待完成')
@@ -205,8 +205,8 @@ export function starTasksView(s) {
       starTaskList(s) +
       '<p class="sb-note">' + i('owl') + '<span>这些任务是在爪爪岛以外完成的哦。点「去完成」会先暂停计时，做完再请家长确认。</span></p>' +
       '<div class="row sb-task-links">' +
-        big('starBank:tasks', 'bank', '去星光银行', 'small gold') +
-        big('starBank:ach-all', 'starwing', '看星光成就', 'small') +
+        big('starBank:tasks', 'bank', '去星光时间银行', 'small gold') +
+        big('starBank:ach-all', 'medal', '看星光成就', 'small') +
       '</div>' +
     '</div>' +
   '</section>'
@@ -380,7 +380,7 @@ function achievementCard(a, day) {
       ' data-completed="' + (a?.completed === true ? 'true' : 'false') + '"' +
       ' data-repeatable="' + (a?.repeatable === true ? 'true' : 'false') + '">' +
     '<div class="sb-ach-head">' +
-      '<span class="sb-ach-medal" aria-hidden="true">' + i('starwing') + '</span>' +
+      '<span class="sb-ach-medal" aria-hidden="true">' + i('medal') + '</span>' +
       '<div class="sb-ach-title">' +
         '<h3 class="sb-ach-name">' + esc(name) + '</h3>' +
         '<div class="sb-ach-sub">' + starsMarkup(stars) + achievementKindHtml(a) + '</div>' +
@@ -410,10 +410,10 @@ function achievementsBody(s, active, day) {
     }).join('')
   const emptyTitle = filter === 'done'
     ? '还没有完成的成就，继续加油呀！'
-    : filter === 'todo' ? '未完成的成就都做完啦，真棒！' : '还没有星光成就，请家长在星光银行设置里添加。'
+    : filter === 'todo' ? '未完成的成就都做完啦，真棒！' : '还没有星光成就，请家长在星光时间银行设置里添加。'
   const grid = items.length
     ? '<div class="sb-ach-grid" role="list" aria-label="星光成就列表">' + items.map(a => achievementCard(a, day)).join('') + '</div>'
-    : emptyState(emptyTitle, filter === 'done' ? '完成任务和成就，就能把这里点亮。' : '', 'starwing')
+    : emptyState(emptyTitle, filter === 'done' ? '完成任务和成就，就能把这里点亮。' : '', 'medal')
   const filterLabel = filter === 'all' ? '全部' : filter === 'todo' ? '未完成' : '已完成'
   const names = items.slice(0, 8).map(a => text(a?.name).trim() || '未命名成就').join('、') + (items.length > 8 ? ' 等' : '')
   const read = '星光成就，共 ' + counts.all + ' 个，已完成 ' + counts.done + ' 个，未完成 ' + counts.todo + ' 个。' +
@@ -555,7 +555,7 @@ function exchangeBody(s, playState) {
       ? '<div class="sb-exchange-links">' + btn('starBank:tasks', i('star') + '<span>去做今日任务赚星光</span>', 'sb-link', '去做今日任务赚星光') + '</div>'
       : '')
 
-  const read = '星光银行，兑换时间。我的星光有 ' + balance + ' 颗。' + message +
+  const read = '星光时间银行，兑换时间。我的星光有 ' + balance + ' 颗。' + message +
     ' 可选 5 分钟、10 分钟或 15 分钟，1 颗星光换 1 分钟，每天只能兑换 1 次。'
   return {html, read}
 }
@@ -566,9 +566,10 @@ function exchangeBody(s, playState) {
 
 const LEDGER_SOURCE = {
   task: {label: '任务奖励', icon: 'check'},
-  achievement: {label: '成就奖励', icon: 'starwing'},
+  achievement: {label: '成就奖励', icon: 'medal'},
   redeem: {label: '兑换时间', icon: 'clock'},
-  gm: {label: 'GM 调整', icon: 'settings'}
+  gm: {label: 'GM 调整', icon: 'settings'},
+  manual: {label: '手动调整', icon: 'coin'}
 }
 
 function ledgerWhen(entry) {
@@ -582,10 +583,19 @@ function ledgerWhen(entry) {
   return {text: text(entry?.date), iso: text(entry?.date)}
 }
 
+// 手动调整流水带 title（「手动增加星光」/「手动减少星光」），note 是家长填写的原因；
+// 旧流水（task / achievement / redeem / gm）没有 title，仍把 note 当作标题。
+function ledgerText(entry, source) {
+  const title = text(entry?.title).trim()
+  const note = text(entry?.note).trim()
+  if (entry?.source === 'manual' || title) return {heading: title || source.label, desc: note}
+  return {heading: note || source.label, desc: ''}
+}
+
 function ledgerRow(entry) {
   const e = entry && typeof entry === 'object' ? entry : {}
   const source = LEDGER_SOURCE[e.source] || {label: '星光变动', icon: 'star'}
-  const note = text(e.note).trim() || source.label
+  const {heading, desc} = ledgerText(e, source)
   const amount = intOr(e.amount, 0)
   const balanceAfter = Math.max(0, intOr(e.balanceAfter, 0))
   const earn = amount >= 0
@@ -594,7 +604,8 @@ function ledgerRow(entry) {
   return '<li class="sb-ledger-row" data-ledger-id="' + esc(text(e.id)) + '" data-source="' + esc(text(e.source)) + '" data-type="' + esc(text(e.type)) + '">' +
     '<span class="sb-ledger-icon" aria-hidden="true">' + i(source.icon) + '</span>' +
     '<div class="sb-ledger-main">' +
-      '<b class="sb-ledger-note">' + esc(note) + '</b>' +
+      '<b class="sb-ledger-note">' + esc(heading) + '</b>' +
+      (desc ? '<p class="sb-ledger-desc">' + esc(desc) + '</p>' : '') +
       '<span class="sb-ledger-meta"><span class="sb-ledger-source">' + source.label + '</span>' +
         '<time' + (when.iso ? ' datetime="' + esc(when.iso) + '"' : '') + '>' + esc(when.text) + '</time></span>' +
     '</div>' +
@@ -613,10 +624,11 @@ function ledgerBody(s) {
   }
   const latest = entries[0] || {}
   const source = LEDGER_SOURCE[latest.source] || {label: '星光变动'}
-  const note = text(latest.note).trim() || source.label
+  const {heading, desc} = ledgerText(latest, source)
   const amount = intOr(latest.amount, 0)
   const balanceAfter = Math.max(0, intOr(latest.balanceAfter, 0))
-  const read = '星光流水，共 ' + entries.length + ' 条。最近一笔：' + note + '，' +
+  const read = '星光流水，共 ' + entries.length + ' 条。最近一笔：' + heading +
+    (desc ? '，原因：' + desc : '') + '，' +
     (amount >= 0 ? '得到 ' + amount : '用掉 ' + Math.abs(amount)) + ' 颗星光，余额 ' + balanceAfter + ' 颗。'
   const html = '<div class="sb-ledger-summary"><span>共 <b>' + entries.length + '</b> 条记录</span><span>最新的在最上面</span></div>' +
     '<ol class="sb-ledger-list" aria-label="星光流水记录">' + entries.map(ledgerRow).join('') + '</ol>' +
@@ -625,12 +637,12 @@ function ledgerBody(s) {
 }
 
 // ---------------------------------------------------------------------------
-// 星光银行面板
+// 星光时间银行面板
 // ---------------------------------------------------------------------------
 
 function bankTabsHtml(active) {
   const current = active.startsWith('ach-') ? 'ach-all' : active
-  return '<div class="tabs sb-bank-tabs" role="tablist" aria-label="星光银行页面">' +
+  return '<div class="tabs sb-bank-tabs" role="tablist" aria-label="星光时间银行页面">' +
     STAR_BANK_TABS.map(tab => {
       const selected = tab.id === current
       return '<button type="button" role="tab" data-act="' + tab.action + '" data-star-tab="' + tab.id + '"' +
@@ -642,7 +654,7 @@ function bankTabsHtml(active) {
 }
 
 /**
- * 星光银行面板（今日任务 / 星光成就 / 兑换时间 / 星光流水）。
+ * 星光时间银行面板（今日任务 / 星光成就 / 兑换时间 / 星光流水）。
  * @param {object} s 游戏状态
  * @param {'tasks'|'ach-all'|'ach-todo'|'ach-done'|'exchange'|'ledger'|string} [section='tasks']
  * @param {object|null} [playState] playLimit.snapshot()（或 redeemStatus()）的结果；缺失时兑换按钮一律禁用
@@ -660,7 +672,7 @@ export function starBankView(s, section, playState, day) {
     const summary = dailySummary(sb)
     body = (summary.total ? taskSummaryHtml(summary) : '') + starTaskList(s) +
       '<p class="sb-note">' + i('owl') + '<span>任务是在爪爪岛以外完成的哦。完成后请家长输入口令确认，就能得到星光啦。</span></p>'
-    read = '星光银行。' + tasksRead(s)
+    read = '星光时间银行。' + tasksRead(s)
   } else if (active === 'exchange') {
     const exchange = exchangeBody(s, playState)
     body = exchange.html
@@ -677,8 +689,8 @@ export function starBankView(s, section, playState, day) {
   const panelLabel = active === 'tasks' ? '今日任务'
     : active === 'exchange' ? '兑换时间'
     : active === 'ledger' ? '星光流水' : '星光成就'
-  const html = '<section role="dialog" aria-modal="true" aria-label="星光银行" class="panel sb-panel sb-bank-panel" data-star-view="bank" data-star-section="' + active + '">' +
-    '<header><h2>' + i('bank') + '星光银行</h2><div class="tools">' +
+  const html = '<section role="dialog" aria-modal="true" aria-label="星光时间银行" class="panel sb-panel sb-bank-panel" data-star-view="bank" data-star-section="' + active + '">' +
+    '<header><h2>' + i('bank') + '星光时间银行</h2><div class="tools">' +
       '<span class="balance sb-balance" aria-label="星光余额 ' + balance + ' 颗"><span class="sb-balance-icon" aria-hidden="true">' + i('star') + '</span><b>' + balance + '</b><span class="sb-balance-unit">星光</span></span>' +
       ib('exit', 'close', '关闭', 'close') +
     '</div></header>' +

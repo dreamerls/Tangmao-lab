@@ -32,7 +32,7 @@ function welcomeDialog() {
           '<li><b>形象和昵称</b><span>给小岛主起个名字，挑一身喜欢的打扮。</span></li>' +
           '<li><b>家长密码和游玩时间</b><span>设置家长密码、每日时长和游玩截止时间。</span></li>' +
           '<li><b>题目难度</b><span>选一个合适的数学题难度。</span></li>' +
-          '<li><b>星光银行</b><span>使用默认任务与成就，或现在自定义。</span></li>' +
+          '<li><b>星光时间银行</b><span>使用默认任务与成就，或现在自定义。</span></li>' +
         '</ol>' +
         '<small>设置只保存在本机的这个浏览器里。完成后就可以上岛玩啦。</small>' +
         '<button type="submit">' + icon('check') + '开始设置</button>' +
@@ -213,14 +213,14 @@ function starBankDialog(openBankSettings) {
     dialog.setAttribute('aria-labelledby', 'onboarding-starbank-title')
     dialog.innerHTML =
       '<div class="onboarding-starbank-form">' +
-        '<header><h2 id="onboarding-starbank-title" tabindex="-1">' + icon('bank') + '星光银行</h2></header>' +
+        '<header><h2 id="onboarding-starbank-title" tabindex="-1">' + icon('bank') + '星光时间银行</h2></header>' +
         '<p>完成每天的小任务、请家长确认成就，就能攒下星光，兑换今天的游玩时间。</p>' +
-        '<p class="onboarding-note">星光银行已经准备了默认的每日任务和成就，可以直接使用；也可以现在请家长自定义任务池和成就。</p>' +
+        '<p class="onboarding-note">星光时间银行已经准备了默认的每日任务和成就，可以直接使用；也可以现在请家长自定义任务池和成就。</p>' +
         '<div class="onboarding-bank-actions">' +
           '<button type="button" class="onboarding-bank-configure">' + icon('settings') + '自定义任务和成就</button>' +
           '<button type="button" class="onboarding-bank-default">' + icon('check') + '使用默认方案</button>' +
         '</div>' +
-        '<small>之后也可以随时在「家长后台 → 星光银行设置」里修改。</small>' +
+        '<small>之后也可以随时在「家长后台 → 星光时间银行设置」里修改。</small>' +
       '</div>'
     escapeBlocked(dialog)
     const proceed = async configure => {
@@ -246,7 +246,7 @@ function finishDialog(s) {
     dialog.innerHTML =
       '<form>' +
         '<header><h2 id="onboarding-finish-title" tabindex="-1">' + icon('star') + '都设置好啦！</h2></header>' +
-        '<p>家长设置和星光银行都准备好了，小岛主可以出发去爪爪岛啦。</p>' +
+        '<p>家长设置和星光时间银行都准备好了，小岛主可以出发去爪爪岛啦。</p>' +
         '<button type="submit">' + icon('paw') + '上岛玩</button>' +
       '</form>'
     escapeBlocked(dialog)

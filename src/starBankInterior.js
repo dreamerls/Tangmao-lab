@@ -140,11 +140,24 @@ bankLayout.glassClocks=[
 export const bankHotspots={
   owl:{x:0,y:1.9,z:-.42,w:1.6,h:1.48},
   tasks:{x:-2.05,y:1.066,z:.10,w:2.0,h:1.4},
-  achievements:{x:2.05,y:1.066,z:.10,w:2.0,h:1.4}
+  achievements:{x:2.05,y:1.066,z:.10,w:2.0,h:1.4},
+  // the transparent hit area over the 3D hourglass (clicking it opens the ledger too)
+  hourglass:{x:-4.12,y:1.78,z:.10,w:1.0,h:1.25},
+  // the visible "星光流水" book button right under the hourglass (mobile CSS drops it
+  // below the task/achievement label row and widens it for its text)
+  ledger:{x:-3.93,y:.117,z:.10,w:1.6,h:.66}
 }
 
-// The three touch targets required by the banking UI, reusing home.css's
-// .home-world / .at-home / .furniture / .home-sign / .home-exit classes.
+// The bank room's touch targets, reusing home.css's .home-world / .at-home /
+// .furniture / .home-sign / .home-exit classes. Five touch targets:
+//  - starBank:owl        transparent hit area over the owl (light nudge only, no panel)
+//  - starBank:tasks      today's task stand (unchanged)
+//  - starBank:achievements  achievement books (unchanged)
+//  - starBank:ledger ×2  the book-icon "星光流水" button under the hourglass AND
+//                        the transparent hit area over the 3D hourglass itself
+//  - outside             exit (unchanged)
+// Plus one NON-interactive text nameplate "星羽" above the owl's head: plain div,
+// no icon, no button, no data-act, no tabindex, pointer-events:none.
 export function bankView(){
   const sn=Math.sin(roomTilt),cs=Math.cos(roomTilt)
   const anchor=(x,y,z,w,h)=>{
@@ -155,30 +168,42 @@ export function bankView(){
   const spot=(act,ico,label,aria,x,y,z,w,h,cls)=>'<div class="at-home spot-'+cls+'" '+anchor(x,y,z,w,h)+'>'+
     button(act,'<span>'+icon(ico)+label+'</span>','furniture',aria)+'</div>'
   const big=(act,id,title)=>button(act,icon(id)+'<span>'+title+'</span>','big small','出门')
-  const o=bankHotspots.owl,t=bankHotspots.tasks,a=bankHotspots.achievements
-  // The hotspots' anchors sit outside the two countertop stands so the boxes
-  // clear the owl box on both a 1280×800 and a 390×844 screen. The labels are
-  // nudged back under their props on desktop (and stay anchor-centred on the
-  // phone). On phones the owl's name sits above its box; the 44px floor keeps
-  // every touch target ≥44px without letting the three boxes intersect.
+  const o=bankHotspots.owl,t=bankHotspots.tasks,a=bankHotspots.achievements,hg=bankHotspots.hourglass,l=bankHotspots.ledger
+  // - The "星羽" nameplate is anchored above the owl's head via --x/--y (same
+  //   anchor math as .at-home). It is a plain div with pointer-events:none; on
+  //   phones its top is nudged a little higher so it still clears the 44px owl box.
+  // - The old "猫头鹰管理员" button+icon is gone. The owl hit area is an empty
+  //   transparent .at-home button (starBank:owl, aria "摸摸星羽").
+  // - The ledger button sits just below the hourglass. On phones it drops below
+  //   the task/achievement label row and widens for its text so no boxes/labels
+  //   touch and every target stays ≥44px and inside the viewport.
+  const npY=(-.42*sn-(3.18-1.55)*cs).toFixed(4)
   const css='<style>'+
     '.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'+
     '.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'+
-    '.bank-world .spot-owl .furniture span{transform:translateY(calc(.42 * var(--u)))}'+
+    '.bank-world .spot-owl button{background:transparent}'+
+    '.bank-world .owl-nameplate{position:absolute;left:calc(50% + var(--x)*var(--u));top:calc(50% + var(--y)*var(--u));translate:-50% -50%;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;white-space:nowrap;font-weight:800;font-size:clamp(13px,1.9vmin,18px);line-height:1.2;letter-spacing:.06em;color:#633720;background:#fff8daee;border:2px solid white;border-radius:100px;padding:.16em .62em .2em;box-shadow:0 3px 1px #834b3540}'+
+    '.bank-world .spot-ledger .ledger-btn{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:.22em;white-space:nowrap;border-radius:100px;background:#fffbebee;border:2px solid white;box-shadow:0 3px #c78c5f;color:#5a3a22;font-size:clamp(12px,1.78vmin,17px);font-weight:700;letter-spacing:.01em;padding:.05em .55em .09em}'+
+    '.bank-world .spot-ledger .ledger-btn .icon{width:1.35em;height:1.35em;flex:none}'+
     '@media(max-width:640px){'+
       '.bank-world .at-home{width:max(44px,var(--w)*var(--u));height:max(44px,var(--h)*var(--u))}'+
       '.bank-world .at-home .furniture span{font-size:10px;padding:.04em .3em .07em;gap:.12em}'+
       '.bank-world .at-home .furniture .icon{width:1.15em;height:1.15em}'+
       '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:none}'+
-      '.bank-world .spot-owl .furniture span{bottom:calc(100% + .32 * var(--u));transform:none}'+
+      '.bank-world .owl-nameplate{top:calc(50% + var(--y)*var(--u) - .634 * var(--u));font-size:13px;padding:.14em .55em .18em}'+
+      '.bank-world .spot-ledger{width:max(44px,3.6 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'+
+      '.bank-world .spot-ledger .ledger-btn{font-size:12px;padding:.04em .35em .08em;gap:.16em}'+
     '}</style>'
   return css+
     '<div class="home-world bank-world" data-glass-clocks="'+bankLayout.archive.boxClocks.map(c=>c.time).join(',')+'">'+
-    spot('starBank:owl','owl','猫头鹰管理员','和猫头鹰管理员办理星光银行',o.x,o.y,o.z,o.w,o.h,'owl')+
+    '<div class="at-home spot-owl" '+anchor(o.x,o.y,o.z,o.w,o.h)+'>'+button('starBank:owl','','','摸摸星羽')+'</div>'+
+    '<div class="owl-nameplate" style="--x:0;--y:'+npY+'" aria-hidden="true">星羽</div>'+
     spot('starBank:tasks','star','今日任务','查看今日星光任务',t.x,t.y,t.z,t.w,t.h,'tasks')+
     spot('starBank:achievements','star','成就记录','查看星光成就',a.x,a.y,a.z,a.w,a.h,'ach')+
+    '<div class="at-home spot-ledger" '+anchor(l.x,l.y,l.z,l.w,l.h)+'>'+button('starBank:ledger',icon('book')+'<span>星光流水</span>','ledger-btn','打开星光流水')+'</div>'+
+    '<div class="at-home spot-hourglass" '+anchor(hg.x,hg.y,hg.z,hg.w,hg.h)+'>'+button('starBank:ledger','','','点击沙漏查看星光流水')+'</div>'+
     '</div>'+
-    '<div class="home-sign">'+icon('bank')+'<b>星光银行</b></div>'+
+    '<div class="home-sign">'+icon('bank')+'<b>星光时间银行</b></div>'+
     '<div class="home-exit">'+big('outside','outside','出门')+'</div>'
 }
 
@@ -464,16 +489,27 @@ export function buildOwl({zzz=false}={}){
     })
   }
 
-  const state={open:0,wokeUntil:-1,phase:.7,now:0,awake:false}
-  function update(t,night,dt=.016){
+  const state={open:0,wokeUntil:-1,phase:.7,now:0,awake:false,nudgeStart:-1,nudgeCount:0,nudging:false,headTilt:0,torsoY:.98,torsoRoll:0}
+  const NUDGE=.75
+  function update(t,night,dt=.016,motion=1){
     state.now=t
     const awake=!!night||t<state.wokeUntil
     state.awake=awake
+    // nudge: a short (.75 s) light blink + small sway / hop; it never changes awake state
+    const nu=state.nudgeStart>=0?(t-state.nudgeStart)/NUDGE:-1
+    const nudging=nu>=0&&nu<1
+    state.nudging=nudging
+    const nudgeEnv=nudging?Math.sin(PI*nu):0
     // A sleepy owl blinks slowly; the awake one blinks every few seconds.
     const cycle=(t+.9)%(awake?4.6:5.8)
     let target=awake?1:0
     if(awake&&cycle<.15)target=0
     if(!awake&&cycle<.1)target=.62
+    if(nudging){
+      // one light blink: an awake owl closes then reopens; a dozing owl peeks then settles
+      const blink=Math.sin(PI*Math.min(1,Math.max(0,(nu-.08)/.42)))
+      target=awake?1-.86*blink:.86*blink
+    }
     state.open+=(target-state.open)*Math.min(1,dt*(awake?15:6))
     if(target===0&&state.open<.035)state.open=0
     const open=state.open
@@ -492,18 +528,26 @@ export function buildOwl({zzz=false}={}){
     // gentle breathing while dozing, a small tilt when awake
     const breath=Math.sin(t*1.55+state.phase)
     const sleep=Math.max(0,1-open)
+    // nudge motion: a small hop (torso lift) + gentle body roll + head sway + wing nudge.
+    // `motion` (4th arg) lets reduced-motion scale the movement down; the blink still runs.
+    const hop=nudging?.085*motion*Math.pow(Math.sin(PI*nu),2):0
+    const sway=nudging?.13*motion*nudgeEnv*Math.sin(nu*PI*2.5):0
+    const roll=nudging?.055*motion*nudgeEnv*Math.sin(nu*PI*2.5):0
     torso.scale.y=1+.018*breath*sleep
-    torso.position.y=.98+.01*breath*sleep
-    const tilt=awake?(t<state.wokeUntil?.13*Math.sin((t-state.wokeUntil+2.6)*3.4):.06*Math.sin(t*.92)):.025*Math.sin(t*.6)
+    torso.position.y=.98+.01*breath*sleep+hop
+    torso.rotation.z+=(roll-torso.rotation.z)*Math.min(1,dt*10)
+    const tilt=(awake?(t<state.wokeUntil?.13*Math.sin((t-state.wokeUntil+2.6)*3.4):.06*Math.sin(t*.92)):.025*Math.sin(t*.6))+sway
     head.rotation.z+=(tilt-head.rotation.z)*Math.min(1,dt*6)
     head.rotation.x+=((awake?-.02:.06)-head.rotation.x)*Math.min(1,dt*3)
     for(const [i,w] of wings.entries()){
       const side=i?1:-1
       const rest=side*.30
       const flap=awake?(t<state.wokeUntil?.34*Math.max(0,Math.sin((t-state.wokeUntil+2.6)*7)):.035*Math.sin(t*1.3)):0
-      w.rotation.z=-(rest+flap)*side
+      const nFlap=nudging?.10*motion*nudgeEnv*Math.sin(nu*PI*2.5):0
+      w.rotation.z=-(rest+flap+nFlap)*side
       w.rotation.x=.12+flap*.25
     }
+    state.headTilt=head.rotation.z;state.torsoY=torso.position.y;state.torsoRoll=torso.rotation.z
     if(zzzGroup){
       const show=!awake&&cover>.35
       zzzGroup.visible=show
@@ -517,7 +561,9 @@ export function buildOwl({zzz=false}={}){
     }
   }
   function wake(){state.wokeUntil=state.now+2.6}
-  return {group:root,update,wake,state}
+  // nudge: short delighted blink + tiny sway/hop; repeatable; does NOT wake the owl persistently
+  function nudge(){state.nudgeStart=state.now;state.nudgeCount=(state.nudgeCount||0)+1}
+  return {group:root,update,wake,nudge,state}
 }
 
 // ---------------- the fourth indoor room: vintage time-bank archive ----------------
@@ -1354,7 +1400,7 @@ export function buildStarBankInterior(scene,opts={}){
     const target=night?1:0
     darkNow+=(target-darkNow)*Math.min(1,dt*3.6)
     if(Math.abs(target-darkNow)<.002)darkNow=target
-    owl.update(t,night,dt)
+    owl.update(t,night,dt,reduced?.45:1)
 
     // Device-local time drives the pendulum clock, the portal clock and the
     // three digital clocks. It keeps ticking under reduced motion; only the
@@ -1407,6 +1453,10 @@ export function buildStarBankInterior(scene,opts={}){
   }
   update.dark=()=>darkNow
   update.wakeOwl=()=>owl.wake()
+  update.nudgeOwl=()=>owl.nudge()
+  // read-only animation metadata for tests / e2e (no state change): blink openness,
+  // awake token, nudge window and the current owl motion measurements.
+  update.owlState=()=>({open:owl.state.open,awake:owl.state.awake,wokeUntil:owl.state.wokeUntil,nudging:!!owl.state.nudging,nudgeStart:owl.state.nudgeStart,nudgeCount:owl.state.nudgeCount||0,headTilt:owl.state.headTilt||0,torsoY:owl.state.torsoY||0,torsoRoll:owl.state.torsoRoll||0})
   update.reduced=reduced
   update.clockText=()=>({...clockText})
   update.clockNow=()=>nowFn()

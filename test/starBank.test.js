@@ -2,9 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   STAR_BANK_VERSION, LEDGER_LIMIT, LEDGER_BYTE_LIMIT, REDEEM_OPTIONS,
+  REWARD_MIN, REWARD_MAX, MANUAL_ADJUST_MIN, MANUAL_ADJUST_MAX, MANUAL_REASON_MAX, MANUAL_TITLES, LEDGER_TITLE_MAX,
   localDateKey, createStarBank, generateDaily, ensureDay, completeTask,
   saveTaskConfig, saveAchievements, confirmAchievement, restoreDefaults,
-  gmAdjustStars, redeemOptions, canRedeem, redeemStars, rollbackRedeem,
+  gmAdjustStars, manualAdjustStars, redeemOptions, canRedeem, redeemStars, rollbackRedeem,
   listAchievements, listLedger, dailySummary, taskConfigForEditing,
   nextStarBankId, validateStarBank, isValidStarBank
 } from '../src/starBank.js'
@@ -61,65 +62,50 @@ const idsOf = tasks => tasks.map(task => task.id)
 // 默认方案 / 创建
 // ---------------------------------------------------------------------------
 
-test('default pool mirrors the current star-garden defaults: 18 tasks, 7 achievements, manual streaks', () => {
-  assert.equal(STAR_BANK_DEFAULTS.version, DEFAULTS_VERSION)
+test('default pool is the user current config: 7 tasks, 4 achievements, DEFAULTS_VERSION 2', () => {
+  assert.equal(DEFAULTS_VERSION, 2)
+  assert.equal(STAR_BANK_DEFAULTS.version, 2)
   assert.deepEqual(STAR_BANK_DEFAULTS.fixedTaskIds, [])
 
   const expectedTasks = [
-    ['chore_dishes', '收拾碗筷+擦桌子', 5],
-    ['chore_toys', '整理自己的玩具', 3],
-    ['chore_laundry', '把脏衣服放进洗衣机', 2],
-    ['chore_quilt', '叠好自己的小被子', 3],
-    ['chore_water', '帮忙浇花', 2],
-    ['chore_sweep', '扫地（客厅）', 3],
-    ['read_cn', '中文绘本讲书', 5],
-    ['read_en', '英文绘本讲书', 5],
-    ['read_story', '听一个睡前故事', 3],
-    ['read_talk', '看图说话讲个故事', 3],
-    ['study_tracing', '专注描红（5分钟）', 5],
-    ['study_numbers', '数字连线画', 3],
-    ['study_count', '认数字 1-20', 2],
-    ['study_poem', '背一首唐诗', 3],
-    ['self_socks', '自己穿好袜子/鞋子', 2],
-    ['self_brush', '自己刷牙洗脸', 2],
-    ['self_eat', '自己吃饭不撒饭', 2],
-    ['self_coat', '自己穿外套', 2]
+    ['chore_dishes', '收拾碗筷+擦桌子', '吃完饭把碗筷收进厨房，再用抹布把餐桌擦干净。', 5],
+    ['chore_laundry', '把脏衣服放进洗衣机', '把换下来的脏衣服放进洗衣机或脏衣篮，请家长帮忙开机。', 2],
+    ['chore_sweep', '打扫卫生', '把地面扫干净，给垃圾桶套垃圾袋，把垃圾倒进垃圾桶，擦桌子，擦柜子，打扫灰尘等等。', 5],
+    ['read_cn', '绘本讲书', '找一本绘本，把绘本里面的故事讲给家人或者朋友听。', 5],
+    ['study_poem', '背一首唐诗', '选一首唐诗，读熟后背给家人听。', 3],
+    ['task_1', '画一幅画', '用喜欢的画笔画一幅画，画什么样的都可以', 5],
+    ['task_2', '学习跳绳3分钟', '学习单手拿跳绳一边甩绳一边跳、尝试双腿夹着纸巾无绳原地跳、尝试连跳等等', 5]
   ]
   assert.equal(STAR_BANK_DEFAULTS.tasks.length, expectedTasks.length)
-  expectedTasks.forEach(([id, name, reward], index) => {
+  expectedTasks.forEach(([id, name, desc, reward], index) => {
     const task = STAR_BANK_DEFAULTS.tasks[index]
-    assert.deepEqual([task.id, task.name, task.reward], [id, name, reward])
+    assert.deepEqual([task.id, task.name, task.desc, task.reward], [id, name, desc, reward])
     assert.equal(task.enabled, true)
     assert.equal(task.order, index)
-    assert.ok(task.desc.length > 0, 'every default task has a description')
-    // 只保留任务字段；盲盒/计时/暑期等机制字段不带入。
     assert.deepEqual(Object.keys(task).sort(), ['desc', 'enabled', 'id', 'name', 'order', 'reward'])
   })
+  assert.deepEqual(idsOf(STAR_BANK_DEFAULTS.tasks),
+    ['chore_dishes', 'chore_laundry', 'chore_sweep', 'read_cn', 'study_poem', 'task_1', 'task_2'])
 
   const expectedAchievements = [
-    // id, name, stars, target, reward, repeatable, type
-    ['challenge_ladder', '思维天梯积木全通关', 3, 1, 15, false, 'single'],
-    ['challenge_mario_maps', '马里奥赛车完成3张新地图', 2, 3, 10, true, 'progress'],
-    ['challenge_mario_race', '马车大奖赛前5名', 3, 1, 10, true, 'single'],
-    ['challenge_explore', '在塞尔达传说中打倒任一个怪物', 3, 1, 30, false, 'single'],
-    ['challenge_3days', '连续3天完成所有日常任务', 3, 3, 10, false, 'streak'],
-    ['challenge_pool_mt0xrd3b', '连续7天完成所有日常任务', 3, 7, 10, true, 'streak'],
-    ['challenge_pool_mt13yhss', '重复', 2, 3, 5, false, 'progress']
+    // id, name, desc, stars, target, reward, repeatable, type
+    ['challenge_pool_mt0xrd3b', '大持之以恒', '由家长每天手动确认一次，连续 7 天，每天都要完成当天的3个日常任务；中间漏掉一天，下次从第 1 天重新开始。可重复达成。', 3, 7, 10, true, 'streak'],
+    ['ach_1', '小持之以恒', '由家长每天手动确认一次，连续 3 天，每天都要完成当天的3个日常任务，中间漏掉一天，下次从第 1 天重新开始。可重复达成。', 3, 3, 5, true, 'streak'],
+    ['ach_2', '这次我请', '用自己的零花钱请家长吃一顿饭，无论吃了多少钱，都要自己去找服务员或者店老板买单结账。', 3, 1, 10, false, 'single'],
+    ['ach_3', '我是大厨', '参与家里的做饭烹饪，完成洗菜、切菜、炒菜任意环节均可，包包子、包饺子也行。自己做的就是香～', 2, 1, 5, false, 'single']
   ]
   assert.equal(STAR_BANK_DEFAULTS.achievements.length, expectedAchievements.length)
-  expectedAchievements.forEach(([id, name, stars, target, reward, repeatable, type], index) => {
+  expectedAchievements.forEach(([id, name, desc, stars, target, reward, repeatable, type], index) => {
     const item = STAR_BANK_DEFAULTS.achievements[index]
-    assert.deepEqual([item.id, item.name, item.stars, item.target, item.reward, item.repeatable, item.type],
-      [id, name, stars, target, reward, repeatable, type])
+    assert.deepEqual([item.id, item.name, item.desc, item.stars, item.target, item.reward, item.repeatable, item.type],
+      [id, name, desc, stars, target, reward, repeatable, type])
     assert.equal(item.enabled, true)
     assert.equal(item.order, index)
-    assert.ok(item.desc.length > 0, 'every default achievement has a description')
     assert.deepEqual(Object.keys(item).sort(), ['desc', 'enabled', 'id', 'name', 'order', 'repeatable', 'reward', 'stars', 'target', 'type'])
   })
-  // 第三方 IP 只保留文字；自动连续成就已经转成手动连续型（target 取 auto_days）。
-  assert.ok(STAR_BANK_DEFAULTS.achievements.some(item => item.name.includes('马里奥赛车')))
-  assert.ok(STAR_BANK_DEFAULTS.achievements.some(item => item.name.includes('塞尔达传说')))
-  assert.equal(STAR_BANK_DEFAULTS.achievements.find(item => item.id === 'challenge_pool_mt0xrd3b').target, 7)
+  // 当前配置的奖励都落在 1–100 的新上限内；默认固定任务为空。
+  assert.ok(STAR_BANK_DEFAULTS.tasks.every(task => task.reward >= REWARD_MIN && task.reward <= REWARD_MAX))
+  assert.ok(STAR_BANK_DEFAULTS.achievements.every(item => item.reward >= REWARD_MIN && item.reward <= REWARD_MAX))
   assert.ok(Object.isFrozen(STAR_BANK_DEFAULTS))
 })
 
@@ -131,11 +117,11 @@ test('createStarBank starts empty, validates, and gives three stable random task
   assert.equal(sb.ledgerSeq, 1)
   assert.equal(sb.pending, null)
   assert.equal(sb.config.defaultsVersion, DEFAULTS_VERSION)
-  assert.equal(sb.config.tasks.length, 18)
-  assert.equal(sb.config.achievements.length, 7)
+  assert.equal(sb.config.tasks.length, 7)
+  assert.equal(sb.config.achievements.length, 4)
   assert.deepEqual(sb.config.fixedTaskIds, [])
   assert.equal(sb.daily.date, D1)
-  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_toys', 'chore_laundry'])
+  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_laundry', 'chore_sweep'])
   for (const task of sb.daily.tasks) {
     assert.equal(task.done, false)
     assert.equal(task.doneAt, null)
@@ -156,7 +142,7 @@ test('createStarBank copies defaults, so runtime edits never touch the shared de
   assert.notEqual(a.config.tasks, b.config.tasks)
   assert.notEqual(a.config.tasks[0], b.config.tasks[0])
   a.config.tasks[0].name = '改过的名字'
-  a.config.fixedTaskIds.push('chore_toys')
+  a.config.fixedTaskIds.push('chore_laundry')
   assert.equal(STAR_BANK_DEFAULTS.tasks[0].name, '收拾碗筷+擦桌子')
   assert.deepEqual(STAR_BANK_DEFAULTS.fixedTaskIds, [])
   assert.equal(b.config.tasks[0].name, '收拾碗筷+擦桌子')
@@ -194,7 +180,7 @@ test('localDateKey formats a local calendar day without zero padding and rejects
 test('validateStarBank accepts a used state after task, achievement, GM and redeem changes', () => {
   const sb = fresh()
   assert.equal(completeTask(sb, 'chore_dishes', {date: D1, now: 10}).ok, true)
-  assert.equal(confirmAchievement(sb, 'challenge_ladder', {date: D1, now: 11}).ok, true)
+  assert.equal(confirmAchievement(sb, 'ach_2', {date: D1, now: 11}).ok, true)
   assert.equal(gmAdjustStars(sb, 20, {date: D1, now: 12, note: '测试'}).ok, true)
   assert.equal(redeemStars(sb, 15, {date: D1, now: 13}).ok, true)
   assert.equal(isValidStarBank(sb), true)
@@ -209,22 +195,26 @@ test('validateStarBank rejects corrupted config, daily, achievement and ledger d
     'duplicate task id': sb => { sb.config.tasks[1].id = sb.config.tasks[0].id },
     'fewer than 3 enabled tasks': sb => { for (const task of sb.config.tasks.slice(2)) task.enabled = false },
     'task with zero reward': sb => { sb.config.tasks[0].reward = 0 },
+    'task with reward above 100': sb => { sb.config.tasks[0].reward = 101 },
     'task with empty name': sb => { sb.config.tasks[0].name = '  ' },
-    'fixed task count > 3': sb => { sb.config.fixedTaskIds = ['chore_dishes', 'chore_toys', 'chore_laundry', 'chore_quilt'] },
+    'fixed task count > 3': sb => { sb.config.fixedTaskIds = ['chore_dishes', 'chore_laundry', 'chore_sweep', 'read_cn'] },
     'fixed task duplicated': sb => { sb.config.fixedTaskIds = ['chore_dishes', 'chore_dishes'] },
     'fixed task not in pool': sb => { sb.config.fixedTaskIds = ['nope'] },
-    'fixed task disabled': sb => { sb.config.tasks[1].enabled = false; sb.config.fixedTaskIds = ['chore_toys'] },
-    'achievement single with target 2': sb => { sb.config.achievements[0].target = 2 },
-    'achievement progress with target 1': sb => { sb.config.achievements[4].type = 'progress'; sb.config.achievements[4].target = 1 },
+    'fixed task disabled': sb => { sb.config.tasks[1].enabled = false; sb.config.fixedTaskIds = ['chore_laundry'] },
+    'achievement single with target 2': sb => { sb.config.achievements[2].target = 2 },
+    'achievement progress with target 1': sb => { sb.config.achievements[2].type = 'progress'; sb.config.achievements[2].target = 1 },
+    'achievement reward zero': sb => { sb.config.achievements[2].reward = 0 },
+    'achievement reward above 100': sb => { sb.config.achievements[2].reward = 101 },
     'achievement bad stars': sb => { sb.config.achievements[0].stars = 4 },
     'achievement bad type': sb => { sb.config.achievements[0].type = 'auto' },
-    'achievement record missing': sb => { delete sb.achievements.challenge_ladder },
+    'achievement record missing': sb => { delete sb.achievements.ach_2 },
     'achievement record extra': sb => { sb.achievements.ghost = {progress: 0, completed: false, completedCount: 0, lastConfirmDate: ''} },
-    'achievement progress above target': sb => { sb.achievements.challenge_3days.progress = 4; sb.achievements.challenge_3days.lastConfirmDate = D1 },
-    'achievement completed flag mismatch': sb => { sb.achievements.challenge_ladder.completed = true },
-    'non-streak record with date': sb => { sb.achievements.challenge_ladder.lastConfirmDate = D1 },
+    'achievement progress above target': sb => { sb.achievements.challenge_pool_mt0xrd3b.progress = 8; sb.achievements.challenge_pool_mt0xrd3b.lastConfirmDate = D1 },
+    'achievement completed flag mismatch': sb => { sb.achievements.ach_2.completed = true },
+    'non-streak record with date': sb => { sb.achievements.ach_2.lastConfirmDate = D1 },
     'daily length != 3': sb => { sb.daily.tasks.pop() },
     'daily invalid date': sb => { sb.daily.date = '2026-2-30' },
+    'daily reward above 100': sb => { sb.daily.tasks[0].reward = 101 },
     'daily done without doneAt': sb => { sb.daily.tasks[0].done = true },
     'daily undone with doneAt': sb => { sb.daily.tasks[0].doneAt = 5 },
     'daily duplicate id': sb => { sb.daily.tasks[1].id = sb.daily.tasks[0].id },
@@ -234,13 +224,15 @@ test('validateStarBank rejects corrupted config, daily, achievement and ledger d
     'ledger last balance differs from balance': sb => { sb.ledger.push({id: 'l1', at: 1, date: D1, type: 'earn', source: 'gm', amount: 5, balanceAfter: 5, refId: null, note: ''}); sb.balance = 6 },
     'balance without ledger': sb => { sb.balance = 5 },
     'ledger seq wrong': sb => { sb.ledger.push({id: 'l1', at: 1, date: D1, type: 'earn', source: 'gm', amount: 5, balanceAfter: 5, refId: null, note: ''}); sb.balance = 5; sb.ledgerSeq = 5 },
-    'ledger duplicate id': sb => { for (let i = 0; i < 2; i++) sb.ledger.push({id: 'l1', at: i, date: D1, type: 'earn', source: 'gm', amount: 1, balanceAfter: i + 1, refId: null, note: ''}); sb.balance = 2; sb.ledgerSeq = 2 }
+    'ledger duplicate id': sb => { for (let i = 0; i < 2; i++) sb.ledger.push({id: 'l1', at: i, date: D1, type: 'earn', source: 'gm', amount: 1, balanceAfter: i + 1, refId: null, note: ''}); sb.balance = 2; sb.ledgerSeq = 2 },
+    'ledger title too long': sb => { sb.ledger.push({id: 'l1', at: 1, date: D1, type: 'earn', source: 'gm', amount: 5, balanceAfter: 5, refId: null, note: '', title: 'x'.repeat(41)}); sb.balance = 5 },
+    'ledger title not a string': sb => { sb.ledger.push({id: 'l1', at: 1, date: D1, type: 'earn', source: 'gm', amount: 5, balanceAfter: 5, refId: null, note: '', title: 7}); sb.balance = 5 }
   }
   for (const [reason, corrupt] of Object.entries(corruptions)) {
     const sb = fresh()
     corrupt(sb)
     assert.equal(isValidStarBank(sb), false, `should reject: ${reason}`)
-    assert.throws(() => validateStarBank(sb), /星光银行记录不完整/, `should throw: ${reason}`)
+    assert.throws(() => validateStarBank(sb), /星光时间银行记录不完整/, `should throw: ${reason}`)
   }
 })
 
@@ -262,7 +254,7 @@ test('validateStarBank fills only the optional pending/ledgerSeq fields for olde
   const broken = fresh()
   delete broken.achievements
   assert.equal(isValidStarBank(broken), false)
-  assert.throws(() => validateStarBank(broken), /星光银行记录不完整/)
+  assert.throws(() => validateStarBank(broken), /星光时间银行记录不完整/)
 })
 
 // ---------------------------------------------------------------------------
@@ -343,8 +335,8 @@ test('completeTask marks today\'s task done, pays its stars, and writes a task l
 test('completeTask only accepts today\'s three tasks and rejects bad input without side effects', () => {
   const sb = fresh()
   rejected(sb, () => completeTask(sb, 'nope', {date: D1, now: 1}), /今天没有这个任务/)
-  // chore_water 是启用任务，但不在 rng=0 抽到的今天 3 个任务里。
-  rejected(sb, () => completeTask(sb, 'chore_water', {date: D1, now: 1}), /今天没有这个任务/)
+  // study_poem 是启用任务，但不在 rng=0 抽到的今天 3 个任务里。
+  rejected(sb, () => completeTask(sb, 'study_poem', {date: D1, now: 1}), /今天没有这个任务/)
   rejected(sb, () => completeTask(sb, '', {date: D1, now: 1}), /任务 id/)
   rejected(sb, () => completeTask(sb, 5, {date: D1, now: 1}), /任务 id/)
   rejected(sb, () => completeTask(sb, 'chore_dishes', {date: '2026-2-30', now: 1}), /日期/)
@@ -374,14 +366,14 @@ test('completeTask resets with the new day: the same task can be earned again to
 test('completeTask rejects a task that was not selected on the new day even if it was completed yesterday', () => {
   const sb = fresh(D1)
   assert.equal(completeTask(sb, 'chore_dishes', {date: D1, now: 1}).ok, true)
-  // rng=0.999 时 D2 抽到 self_coat / chore_dishes / self_eat（见 generateDaily 测试）。
+  // 用与 default 不同的 rng 抽 D2 的任务，并确认 chore_dishes 在其中。
   const rng = () => 0.999
   const expected = idsOf(generateDaily(sb.config, D2, rng).tasks)
   assert.ok(expected.includes('chore_dishes'))
   // 先完成 D2 的其中一个任务，让 daily 进入 D2；再尝试完成一个 D2 没抽到的旧任务。
   assert.equal(completeTask(sb, expected[0], {date: D2, now: 2, rng}).ok, true)
   const unselected = sb.config.tasks.find(task => task.enabled && !expected.includes(task.id))
-  assert.ok(unselected, 'with 18 enabled tasks and 3 picked there is always an unselected task')
+  assert.ok(unselected, 'with 7 enabled tasks and 3 picked there is always an unselected task')
   rejected(sb, () => completeTask(sb, unselected.id, {date: D2, now: 3}), /今天没有这个任务/)
 })
 
@@ -566,8 +558,8 @@ test('apply=next leaves today\'s config and tasks alone and takes effect on the 
   assert.ok(sb.pending)
 
   // 今天仍按旧快照完成任务，不受 pending 影响。
-  assert.equal(completeTask(sb, 'chore_toys', {date: D1, now: 60}).ok, true)
-  assert.equal(sb.balance, 8)
+  assert.equal(completeTask(sb, 'chore_laundry', {date: D1, now: 60}).ok, true)
+  assert.equal(sb.balance, 7)
 
   const nextDay = ensureDay(sb, D2, {rng: () => 0})
   assert.equal(nextDay.generated, true)
@@ -578,7 +570,7 @@ test('apply=next leaves today\'s config and tasks alone and takes effect on the 
   assert.equal(sb.daily.date, D2)
   assert.deepEqual(idsOf(sb.daily.tasks), ['t4', 't1', 't2'])
   assert.ok(sb.daily.tasks.every(task => !task.done && task.doneAt === null))
-  assert.equal(sb.balance, 8, 'stars earned under the old config stay')
+  assert.equal(sb.balance, 7, 'stars earned under the old config stay')
   assert.equal(taskConfigForEditing(sb).pending, false)
   assert.equal(isValidStarBank(sb), true)
 
@@ -599,7 +591,7 @@ test('saving next when the stored daily is stale still ensures date first, and t
   const saved = saveTaskConfig(sb, {tasks: makeTasks(4), fixedTaskIds: []}, {date: D2, apply: 'next', rng: () => 0})
   assert.equal(saved.ok, true)
   assert.equal(sb.daily.date, D2)
-  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_toys', 'chore_laundry'], 'D2 still uses the old config')
+  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_laundry', 'chore_sweep'], 'D2 still uses the old config')
   assert.equal(sb.pending.savedOn, D2)
   assert.equal(ensureDay(sb, D3, {rng: () => 0}).appliedPending, true)
   assert.deepEqual(idsOf(sb.config.tasks), ['t1', 't2', 't3', 't4'])
@@ -912,33 +904,36 @@ test('saveAchievements rejects invalid definitions without touching state', () =
 
 test('listAchievements merges definitions with records and supports all/todo/done filters', () => {
   const sb = fresh()
-  assert.equal(listAchievements(sb).length, 7)
-  assert.equal(listAchievements(sb, 'todo').length, 7)
+  assert.equal(listAchievements(sb).length, 4)
+  assert.equal(listAchievements(sb, 'todo').length, 4)
   assert.equal(listAchievements(sb, 'done').length, 0)
-  assert.equal(listAchievements(sb, 'all').length, 7)
+  assert.equal(listAchievements(sb, 'all').length, 4)
 
   const before = listAchievements(sb, 'all')
-  const ladder = before.find(item => item.id === 'challenge_ladder')
+  const host = before.find(item => item.id === 'ach_2')
   assert.deepEqual(
-    [ladder.name, ladder.stars, ladder.target, ladder.reward, ladder.progress, ladder.completed, ladder.completedCount, ladder.lastConfirmDate],
-    ['思维天梯积木全通关', 3, 1, 15, 0, false, 0, '']
+    [host.name, host.stars, host.target, host.reward, host.progress, host.completed, host.completedCount, host.lastConfirmDate],
+    ['这次我请', 3, 1, 10, 0, false, 0, '']
   )
   before[0].name = '改副本'
   assert.notEqual(sb.config.achievements[0].name, '改副本', 'list returns copies')
 
-  confirmAchievement(sb, 'challenge_ladder', {date: D1, now: 1})
-  confirmAchievement(sb, 'challenge_mario_race', {date: D1, now: 2})
-  // 可重复的 challenge_mario_race 再完成一轮后仍属于「已完成」。
-  confirmAchievement(sb, 'challenge_mario_race', {date: D1, now: 3})
+  confirmAchievement(sb, 'ach_2', {date: D1, now: 1})
+  confirmAchievement(sb, 'ach_3', {date: D1, now: 2})
+  // 可重复的 ach_1 是连续 3 天：D1→D2→D3 三次确认才达成一轮；达成后仍属于「已完成」。
+  confirmAchievement(sb, 'ach_1', {date: D1, now: 3})
+  confirmAchievement(sb, 'ach_1', {date: D2, now: 4})
+  confirmAchievement(sb, 'ach_1', {date: D3, now: 5})
   const done = listAchievements(sb, 'done')
-  assert.deepEqual(done.map(item => item.id).sort(), ['challenge_ladder', 'challenge_mario_race'])
-  const race = done.find(item => item.id === 'challenge_mario_race')
-  assert.equal(race.completed, true)
-  assert.equal(race.completedCount, 2)
-  assert.equal(race.progress, 0)
-  assert.equal(listAchievements(sb, 'todo').length, 5)
-  assert.equal(listAchievements(sb, 'incomplete').length, 5)
-  assert.equal(listAchievements(sb, 'completed').length, 2)
+  assert.deepEqual(done.map(item => item.id).sort(), ['ach_1', 'ach_2', 'ach_3'])
+  const smallStreak = done.find(item => item.id === 'ach_1')
+  assert.equal(smallStreak.completed, true)
+  assert.equal(smallStreak.completedCount, 1)
+  assert.equal(smallStreak.progress, 0)
+  assert.equal(smallStreak.lastConfirmDate, D3)
+  assert.equal(listAchievements(sb, 'todo').length, 1)
+  assert.equal(listAchievements(sb, 'incomplete').length, 1)
+  assert.equal(listAchievements(sb, 'completed').length, 3)
   assert.throws(() => listAchievements(sb, 'weird'), /未知的成就筛选/)
   assert.equal(isValidStarBank(sb), true)
 })
@@ -952,10 +947,10 @@ test('restoreDefaults keeps balance and ledger, restores achievements immediatel
   assert.equal(completeTask(sb, 'chore_dishes', {date: D1, now: 1}).ok, true)
   assert.equal(saveTaskConfig(sb, {tasks: makeTasks(4), fixedTaskIds: ['t1']}, {date: D1, apply: 'today', resetCompleted: true, rng: () => 0}).ok, true)
   assert.equal(saveAchievements(sb, [
-    ach({id: 'challenge_3days', name: '连续3天完成所有日常任务', target: 3, reward: 10, type: 'streak'}),
+    ach({id: 'ach_1', name: '小持之以恒', target: 3, reward: 5, repeatable: true, type: 'streak'}),
     ach({id: 'mine', name: '我的成就', reward: 2})
   ]).ok, true)
-  confirmAchievement(sb, 'challenge_3days', {date: D1, now: 2})
+  confirmAchievement(sb, 'ach_1', {date: D1, now: 2})
   confirmAchievement(sb, 'mine', {date: D1, now: 3})
   const balanceBefore = sb.balance
   const ledgerBefore = clone(sb.ledger)
@@ -970,21 +965,23 @@ test('restoreDefaults keeps balance and ledger, restores achievements immediatel
   assert.deepEqual(idsOf(sb.daily.tasks), ['t1', 't2', 't3'])
   assert.equal(sb.balance, balanceBefore)
   assert.deepEqual(sb.ledger, ledgerBefore)
-  assert.equal(sb.config.achievements.length, 7)
+  assert.equal(sb.config.achievements.length, 4)
+  assert.deepEqual(idsOf(sb.config.achievements), ['challenge_pool_mt0xrd3b', 'ach_1', 'ach_2', 'ach_3'])
   assert.equal(sb.achievements.mine, undefined)
-  assert.equal(sb.achievements.challenge_3days.progress, 1, 'matching default id keeps progress')
+  assert.equal(sb.achievements.ach_1.progress, 1, 'matching default id keeps progress')
   assert.equal(sb.pending.defaultsVersion, DEFAULTS_VERSION)
+  assert.equal(sb.pending.defaultsVersion, 2)
   assert.equal(isValidStarBank(sb), true)
 
   const nextDay = ensureDay(sb, D2, {rng: () => 0})
   assert.equal(nextDay.appliedPending, true)
   assert.equal(sb.pending, null)
-  assert.equal(sb.config.tasks.length, 18)
+  assert.equal(sb.config.tasks.length, 7)
   assert.deepEqual(sb.config.fixedTaskIds, [])
-  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_toys', 'chore_laundry'])
+  assert.deepEqual(idsOf(sb.daily.tasks), ['chore_dishes', 'chore_laundry', 'chore_sweep'])
   assert.equal(sb.balance, balanceBefore)
   assert.deepEqual(sb.ledger, ledgerBefore)
-  assert.equal(sb.achievements.challenge_3days.progress, 1)
+  assert.equal(sb.achievements.ach_1.progress, 1)
   assert.equal(isValidStarBank(sb), true)
 
   // 今日生效 + 重置：今天直接换成默认配置的新任务，余额/流水仍保留。
@@ -998,10 +995,10 @@ test('restoreDefaults keeps balance and ledger, restores achievements immediatel
   const resetResult = restoreDefaults(other, {date: D1, apply: 'today', resetCompleted: true, rng: () => 0})
   assert.equal(resetResult.ok, true)
   assert.equal(resetResult.pending, false)
-  assert.equal(other.config.tasks.length, 18)
-  assert.deepEqual(idsOf(other.daily.tasks), ['chore_dishes', 'chore_toys', 'chore_laundry'])
+  assert.equal(other.config.tasks.length, 7)
+  assert.deepEqual(idsOf(other.daily.tasks), ['chore_dishes', 'chore_laundry', 'chore_sweep'])
   assert.ok(other.daily.tasks.every(task => !task.done))
-  assert.equal(other.config.achievements.length, 7)
+  assert.equal(other.config.achievements.length, 4)
   assert.equal(other.achievements.mine, undefined)
   assert.equal(other.balance, otherBalance)
   assert.deepEqual(other.ledger, otherLedger)
@@ -1015,7 +1012,8 @@ test('restoreDefaults keeps balance and ledger, restores achievements immediatel
   assert.equal(keep.daily.tasks[0].id, 'chore_dishes')
   assert.equal(keep.daily.tasks[0].done, true)
   assert.equal(keep.daily.tasks.length, 3)
-  assert.ok(keep.daily.tasks.slice(1).every(task => !task.done && ['chore_toys', 'chore_laundry'].includes(task.id)))
+  assert.deepEqual(idsOf(keep.daily.tasks), ['chore_dishes', 'chore_laundry', 'chore_sweep'])
+  assert.ok(keep.daily.tasks.slice(1).every(task => !task.done && ['chore_laundry', 'chore_sweep'].includes(task.id)))
   assert.equal(keep.balance, 5)
   assert.equal(isValidStarBank(keep), true)
 })
@@ -1065,6 +1063,236 @@ test('gmAdjustStars refuses overflow without changing balance or ledger', () => 
   assert.equal(sb.balance, Number.MAX_SAFE_INTEGER)
   rejected(sb, () => gmAdjustStars(sb, 1, {date: D1, now: 2}), /超出可记录范围/)
   assert.equal(isValidStarBank(sb), true)
+})
+
+// ---------------------------------------------------------------------------
+// 家长后台手动增减星光 / 流水可选 title
+// ---------------------------------------------------------------------------
+
+test('manualAdjustStars adds and reduces stars with manual source, fixed title, trimmed reason and ledger chain', () => {
+  assert.equal(MANUAL_ADJUST_MAX, 100)
+  assert.equal(MANUAL_ADJUST_MIN, 1)
+  assert.equal(MANUAL_REASON_MAX, 100)
+  assert.equal(LEDGER_TITLE_MAX, 40)
+  assert.deepEqual(MANUAL_TITLES, {add: '手动增加星光', reduce: '手动减少星光'})
+
+  const sb = fresh()
+  const dailyBefore = clone(sb.daily)
+  const added = manualAdjustStars(sb, {direction: 'add', amount: 100, reason: '  考试进步奖励  ', date: D1, now: 1000})
+  assert.deepEqual(added, {
+    ok: true,
+    balance: 100,
+    entry: {
+      id: 'l1', at: 1000, date: D1, type: 'earn', source: 'manual', amount: 100,
+      balanceAfter: 100, refId: null, note: '考试进步奖励', title: '手动增加星光'
+    }
+  })
+  assert.equal(sb.balance, 100)
+  assert.equal(sb.ledgerSeq, 2)
+  assert.deepEqual(sb.daily, dailyBefore, 'manual adjust never touches today tasks')
+  assert.equal(isValidStarBank(sb), true)
+
+  const reduced = manualAdjustStars(sb, {direction: 'reduce', amount: 40, reason: '  买一本绘本 ', date: D1, now: 1001})
+  assert.deepEqual(reduced, {
+    ok: true,
+    balance: 60,
+    entry: {
+      id: 'l2', at: 1001, date: D1, type: 'spend', source: 'manual', amount: -40,
+      balanceAfter: 60, refId: null, note: '买一本绘本', title: '手动减少星光'
+    }
+  })
+  assert.equal(sb.balance, 60)
+  assert.equal(sb.ledgerSeq, 3)
+
+  // 数量 1 是下界；减少到刚好 0 允许，不会出现负数。
+  assert.equal(manualAdjustStars(sb, {direction: 'reduce', amount: 1, reason: '减一', date: D1, now: 1002}).balance, 59)
+  assert.equal(manualAdjustStars(sb, {direction: 'reduce', amount: 59, reason: '清空', date: D1, now: 1003}).balance, 0)
+  assert.equal(sb.ledger.at(-1).balanceAfter, 0)
+  assert.equal(sb.ledger.at(-1).title, '手动减少星光')
+  assert.equal(manualAdjustStars(sb, {direction: 'add', amount: 1, reason: '加一', date: D1, now: 1004}).balance, 1)
+
+  assert.deepEqual(sb.ledger.map(entry => [entry.id, entry.source, entry.type, entry.amount, entry.balanceAfter, entry.title]), [
+    ['l1', 'manual', 'earn', 100, 100, '手动增加星光'],
+    ['l2', 'manual', 'spend', -40, 60, '手动减少星光'],
+    ['l3', 'manual', 'spend', -1, 59, '手动减少星光'],
+    ['l4', 'manual', 'spend', -59, 0, '手动减少星光'],
+    ['l5', 'manual', 'earn', 1, 1, '手动增加星光']
+  ])
+  assert.equal(sb.ledgerSeq, 6)
+  assert.equal(isValidStarBank(sb), true)
+  assert.deepEqual(reload(sb), sb)
+  assert.deepEqual(listLedger(sb, 2).map(entry => [entry.id, entry.title]),
+    [['l5', '手动增加星光'], ['l4', '手动减少星光']])
+})
+
+test('manualAdjustStars rejects invalid input without changing balance, ledger or ledgerSeq', () => {
+  const sb = fresh()
+  assert.equal(manualAdjustStars(sb, {direction: 'add', amount: 20, reason: '初始', date: D1, now: 1}).ok, true)
+
+  const cases = [
+    [{direction: 'spend', amount: 5, reason: 'x'}, /方向/],
+    [{direction: 'ADD', amount: 5, reason: 'x'}, /方向/],
+    [{amount: 5, reason: 'x'}, /方向/],
+    [{direction: 'add', amount: 0, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: -1, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: 101, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: 1.5, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: '5', reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: null, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: Number.NaN, reason: 'x'}, /1–100/],
+    [{direction: 'add', amount: 5, reason: ''}, /原因/],
+    [{direction: 'add', amount: 5, reason: '   \t\n '}, /原因/],
+    [{direction: 'add', amount: 5, reason: undefined}, /原因/],
+    [{direction: 'add', amount: 5, reason: 5}, /原因/],
+    [{direction: 'add', amount: 5, reason: 'x'.repeat(101)}, /原因/],
+    [{direction: 'add', amount: 5, reason: 'x', date: '2026-2-30'}, /日期/],
+    [{direction: 'add', amount: 5, reason: 'x', date: undefined}, /日期/],
+    [{direction: 'add', amount: 5, reason: 'x', now: -1}, /时间戳/],
+    [{direction: 'add', amount: 5, reason: 'x', now: 1.5}, /时间戳/],
+    [{direction: 'reduce', amount: 21, reason: 'x'}, /余额不足/],
+    [{direction: 'reduce', amount: 101, reason: 'x'}, /1–100/]
+  ]
+  for (const [input, pattern] of cases) {
+    rejected(sb, () => manualAdjustStars(sb, {date: D1, now: 100, ...input}), pattern)
+  }
+  assert.equal(sb.balance, 20)
+  assert.equal(sb.ledger.length, 1)
+  assert.equal(sb.ledgerSeq, 2)
+
+  // trim 后恰好 100 字合法；前后空白去掉后只存 100 字 note。
+  const ok = manualAdjustStars(sb, {direction: 'add', amount: 1, reason: '  ' + '好'.repeat(100) + '  ', date: D1, now: 200})
+  assert.equal(ok.ok, true)
+  assert.equal(ok.entry.note, '好'.repeat(100))
+  assert.equal(ok.entry.note.length, 100)
+  assert.equal(ok.balance, 21)
+  assert.equal(sb.ledgerSeq, 3)
+  assert.equal(isValidStarBank(sb), true)
+})
+
+test('manual ledger titles validate as optional fields, while older entries without title stay valid', () => {
+  const sb = fresh()
+  assert.equal(gmAdjustStars(sb, 5, {date: D1, now: 1, note: 'GM'}).ok, true)
+  assert.equal(completeTask(sb, 'chore_dishes', {date: D1, now: 2}).ok, true)
+  for (const entry of sb.ledger) assert.equal(Object.hasOwn(entry, 'title'), false)
+  assert.equal(isValidStarBank(sb), true)
+  assert.deepEqual(reload(sb), sb, 'old ledger without title still round-trips')
+
+  const manual = manualAdjustStars(sb, {direction: 'add', amount: 3, reason: '帮忙整理书架', date: D1, now: 3})
+  assert.equal(manual.ok, true)
+  assert.equal(manual.entry.title, '手动增加星光')
+  assert.equal(manual.entry.note, '帮忙整理书架')
+  assert.equal(sb.ledger.length, 3)
+  assert.equal(sb.ledger[2].balanceAfter, sb.balance)
+  assert.equal(sb.ledger[2].source, 'manual')
+  assert.equal(isValidStarBank(sb), true)
+  assert.deepEqual(reload(sb), sb)
+  // 前两条旧流水仍然没有 title 字段，第三条手动流水有。
+  assert.equal(Object.hasOwn(sb.ledger[0], 'title'), false)
+  assert.equal(sb.ledger[2].title, '手动增加星光')
+
+  // title 存在时必须是 ≤40 字的字符串：40 合法、41 非法、非字符串非法。
+  const atLimit = clone(sb)
+  atLimit.ledger[2].title = 'x'.repeat(40)
+  assert.equal(isValidStarBank(atLimit), true)
+  const tooLong = clone(sb)
+  tooLong.ledger[2].title = 'x'.repeat(41)
+  assert.equal(isValidStarBank(tooLong), false)
+  assert.throws(() => validateStarBank(tooLong), /星光时间银行记录不完整：.*标题/)
+  const wrongType = clone(sb)
+  wrongType.ledger[2].title = 7
+  assert.equal(isValidStarBank(wrongType), false)
+  assert.throws(() => validateStarBank(wrongType), /星光时间银行记录不完整：.*标题/)
+  // 兼容：没有 title 的手动流水也照常可读（旧存档/外部导入）。
+  const oldManual = clone(sb)
+  delete oldManual.ledger[2].title
+  assert.equal(isValidStarBank(oldManual), true)
+  assert.deepEqual(reload(oldManual), oldManual)
+})
+
+// ---------------------------------------------------------------------------
+// 奖励范围 1–100
+// ---------------------------------------------------------------------------
+
+test('task and achievement rewards are configurable from 1 to 100, and 0/101 are rejected everywhere', () => {
+  assert.equal(REWARD_MIN, 1)
+  assert.equal(REWARD_MAX, 100)
+
+  // 保存：任务 1 / 100 合法；保存后生成的任务快照也用新值，完成按快照发星。
+  const tasks = [
+    {id: 't1', name: '一星', desc: '说明', reward: 1},
+    {id: 't2', name: '百星', desc: '说明', reward: 100},
+    {id: 't3', name: '也是百星', desc: '说明', reward: 100}
+  ]
+  const sb = fresh()
+  assert.equal(saveTaskConfig(sb, {tasks, fixedTaskIds: ['t2']}, {date: D1, apply: 'today', resetCompleted: true, rng: () => 0}).ok, true)
+  assert.deepEqual(sb.config.tasks.map(task => task.reward), [1, 100, 100])
+  assert.deepEqual(idsOf(sb.daily.tasks), ['t2', 't1', 't3'])
+  assert.deepEqual(sb.daily.tasks.map(task => task.reward), [100, 1, 100])
+  assert.equal(isValidStarBank(sb), true)
+  assert.equal(completeTask(sb, 't1', {date: D1, now: 1}).reward, 1)
+  assert.equal(completeTask(sb, 't2', {date: D1, now: 2}).reward, 100)
+  assert.equal(sb.balance, 101)
+  assert.equal(isValidStarBank(sb), true)
+
+  for (const badReward of [0, 101, -1]) {
+    const before = clone(sb)
+    const badTasks = tasks.map(task => task.id === 't1' ? {...task, reward: badReward} : task)
+    const result = saveTaskConfig(sb, {tasks: badTasks, fixedTaskIds: []}, {date: D1})
+    assert.equal(result.ok, false, `task reward ${badReward}`)
+    assert.match(result.error, /1–100/)
+    assert.deepEqual(sb, before)
+  }
+
+  // 保存：成就 1 / 100 合法并按其发奖；0 / 101 拒绝且不改状态。
+  const achSb = withAchievements([
+    ach({id: 'one', name: '一星', reward: 1}),
+    ach({id: 'hundred', name: '百星', reward: 100, repeatable: true})
+  ])
+  assert.equal(confirmAchievement(achSb, 'one', {date: D1, now: 1}).reward, 1)
+  assert.equal(confirmAchievement(achSb, 'hundred', {date: D1, now: 2}).reward, 100)
+  assert.equal(achSb.balance, 101)
+  assert.equal(achSb.ledger[1].amount, 100)
+  assert.equal(isValidStarBank(achSb), true)
+  for (const badReward of [0, 101]) {
+    const before = clone(achSb)
+    const result = saveAchievements(achSb, [ach({id: 'one', name: '一星', reward: badReward})])
+    assert.equal(result.ok, false, `achievement reward ${badReward}`)
+    assert.match(result.error, /1–100/)
+    assert.deepEqual(achSb, before)
+  }
+
+  // 读取 / 校验：任务配置、成就配置、今日快照都只接受 1–100（100 合法）。
+  const valid = fresh()
+  valid.config.tasks[0].reward = 100
+  valid.config.achievements[2].reward = 100
+  valid.daily.tasks[0].reward = 100
+  assert.equal(isValidStarBank(valid), true)
+  for (const [label, mutate] of [
+    ['task config 0', sb => { sb.config.tasks[0].reward = 0 }],
+    ['task config 101', sb => { sb.config.tasks[0].reward = 101 }],
+    ['achievement 0', sb => { sb.config.achievements[2].reward = 0 }],
+    ['achievement 101', sb => { sb.config.achievements[2].reward = 101 }],
+    ['daily 0', sb => { sb.daily.tasks[0].reward = 0 }],
+    ['daily 101', sb => { sb.daily.tasks[0].reward = 101 }]
+  ]) {
+    const bad = fresh()
+    mutate(bad)
+    assert.equal(isValidStarBank(bad), false, label)
+    assert.throws(() => validateStarBank(bad), /星光时间银行记录不完整/, label)
+  }
+
+  // 待生效（次日）配置同样校验 1–100。
+  const pendingSb = fresh()
+  assert.equal(saveTaskConfig(pendingSb, {tasks, fixedTaskIds: []}, {date: D1, apply: 'next'}).ok, true)
+  assert.equal(isValidStarBank(pendingSb), true)
+  pendingSb.pending.tasks[0].reward = 101
+  assert.equal(isValidStarBank(pendingSb), false)
+
+  // 旧的 >100 奖励按新规则不再合法（确认单）。
+  const legacy = fresh()
+  legacy.config.tasks[0].reward = 9999
+  assert.equal(isValidStarBank(legacy), false)
+  assert.throws(() => validateStarBank(legacy), /星光时间银行记录不完整/)
 })
 
 test('redeemOptions and canRedeem only report the star-side affordability', () => {
@@ -1260,7 +1488,7 @@ test('query helpers return copies with the documented shapes and generation hint
 
   const editing = taskConfigForEditing(fresh())
   assert.deepEqual([editing.pending, editing.savedOn, editing.defaultsVersion, editing.tasks.length],
-    [false, '', DEFAULTS_VERSION, 18])
+    [false, '', DEFAULTS_VERSION, 7])
   editing.tasks[0].name = '改副本'
   assert.equal(fresh().config.tasks[0].name, '收拾碗筷+擦桌子')
 

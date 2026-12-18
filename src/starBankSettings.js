@@ -1,4 +1,4 @@
-// 家长后台 · 星光银行设置（原生 <dialog> 组件）。
+// 家长后台 · 星光时间银行设置（原生 <dialog> 组件）。
 //
 // 对外工厂：
 //   const settings = createStarBankSettings({getState, commit, notify, onClose})
@@ -8,14 +8,17 @@
 //
 // 设计约定：
 //   - 调用方已经通过家长 PIN 验证；本模块不验 PIN，也不碰 PIN / 计时 / 本地设置。
-//   - getState() 每次都返回当前主存档 s（不缓存）；s.starBank 才是星光银行数据。
+//   - getState() 每次都返回当前主存档 s（不缓存）；s.starBank 才是星光时间银行数据。
 //     所有写操作都直接调用 starBank.js 的核心函数（传入同一个 sb 对象）。
 //   - 任务池 / 恢复默认：先在内存草稿里编辑，保存时走两阶段原生确认（生效时间 → 今日是否重置已完成），
 //     再调用 saveTaskConfig / restoreDefaults，日期一律用 game.today()。
-//   - 成就配置：保存时立即调用 saveAchievements（同 id 进度由核心保留）。
+//   - 成就配置：保存时立即调用 saveAchievements；继续编辑同一条成就保留进度，删掉重建视为新的一条。
+//   - 任务池保存与成就池保存相互独立：保存成功不关闭设置面板，只刷新被保存的一边（另一边草稿/编辑器原样保留），
+//     面板内显示可见的成功提示。关闭时若任一边仍有未保存修改仍会确认；恢复默认同时影响两池并关闭。
+//   - 星光流水页可手动增减星光（数量 1–100、原因 1–100 字，调用 manualAdjustStars）；不需要再次验证 PIN。
 //   - 校验失败 / 核心返回 {ok:false,error} 时只显示错误（role=alert），不提交、不关闭。
-//   - 保存成功后：commit()（上层保存并刷新 HUD）→ notify(text) → 关闭 → onClose(reason)。
-//     onClose 的 reason：'close'（取消/完成按钮/Esc）、'saved'（任务或成就保存成功）、'restored'（恢复默认成功）。
+//     保存成功后：commit()（上层保存并刷新 HUD）→ notify(text) → 面板内成功提示（恢复默认时才关闭）。
+//     onClose 的 reason：'close'（取消/完成按钮/Esc）、'restored'（恢复默认成功）。
 //   - 样式在 starBankSettings.css（入口处须 import './starBankSettings.css'）；本模块不依赖任何外部资源或原生下拉框（select）。
 //
 // 这个模块同时导出若干纯辅助函数（表单校验、核心预检、保存包装、流水格式化），供 node:test 直接覆盖。
@@ -26,11 +29,19 @@ import {
   saveTaskConfig,
   saveAchievements,
   restoreDefaults,
+  manualAdjustStars,
   listLedger,
   listAchievements,
   taskConfigForEditing,
-  nextStarBankId
+  nextStarBankId,
+  MANUAL_ADJUST_MIN,
+  MANUAL_ADJUST_MAX,
+  MANUAL_REASON_MAX,
+  REWARD_MAX
 } from './starBank.js'
+
+// 奖励上限 1–100 与手动增减 1–100 / 原因 1–100 都以核心常量为准，界面不再另写一份。
+export {MANUAL_ADJUST_MIN, MANUAL_ADJUST_MAX, MANUAL_REASON_MAX, REWARD_MAX}
 
 // ---------------------------------------------------------------------------
 // 常量与纯辅助
@@ -40,7 +51,6 @@ export const SETTINGS_TABS = Object.freeze(['tasks', 'achievements', 'ledger'])
 export const TASK_NAME_MAX = 40
 export const TASK_DESC_MAX = 300
 export const ACHIEVEMENT_TARGET_MAX = 999
-export const REWARD_MAX = 9999
 export const MIN_ENABLED_TASKS = 3
 export const MAX_FIXED_TASKS = 3
 export const MAX_CONFIG_ITEMS = 100
@@ -55,7 +65,8 @@ export const LEDGER_SOURCE_LABELS = Object.freeze({
   task: '任务奖励',
   achievement: '成就奖励',
   redeem: '兑换游玩',
-  gm: 'GM 调整'
+  gm: 'GM 调整',
+  manual: '手动调整'
 })
 
 const LEDGER_PAGE = 30
@@ -68,7 +79,7 @@ export function normalizeTab(tab) {
   return 'tasks'
 }
 
-/** 取得星光银行状态：主存档 s（s.starBank），也兼容直接传 sb 的测试场景。 */
+/** 取得星光时间银行状态：主存档 s（s.starBank），也兼容直接传 sb 的测试场景。 */
 export function bankOf(state) {
   if (!state || typeof state !== 'object') return null
   if (state.starBank && typeof state.starBank === 'object') return state.starBank
@@ -166,8 +177,8 @@ export function validateTaskDraft(draft) {
   if (draft.tasks.length > MAX_CONFIG_ITEMS) return `任务池不能超过 ${MAX_CONFIG_ITEMS} 个任务。`
   const ids = new Set()
   for (const [index, task] of draft.tasks.entries()) {
-    if (!task || typeof task.id !== 'string' || !task.id) return `第 ${index + 1} 个任务缺少有效的 id。`
-    if (ids.has(task.id)) return `任务 id 重复：${task.id}`
+    if (!task || typeof task.id !== 'string' || !task.id) return `第 ${index + 1} 个任务数据不完整，请重新新增这条任务。`
+    if (ids.has(task.id)) return `第 ${index + 1} 个任务和前面的任务重复了，请删除后重新新增。`
     ids.add(task.id)
     const form = validateTaskForm(task)
     if (!form.ok) return `第 ${index + 1} 个任务「${trimText(task.name) || '未命名'}」：${form.error}`
@@ -196,9 +207,9 @@ export function validateAchievementDraft(achievements) {
   const ids = new Set()
   for (const [index, achievement] of achievements.entries()) {
     if (!achievement || typeof achievement.id !== 'string' || !achievement.id) {
-      return `第 ${index + 1} 个成就缺少有效的 id。`
+      return `第 ${index + 1} 个成就数据不完整，请重新新增这条成就。`
     }
-    if (ids.has(achievement.id)) return `成就 id 重复：${achievement.id}`
+    if (ids.has(achievement.id)) return `第 ${index + 1} 个成就和前面的成就重复了，请删除后重新新增。`
     ids.add(achievement.id)
     const form = validateAchievementForm(achievement)
     if (!form.ok) return `第 ${index + 1} 个成就「${trimText(achievement.name) || '未命名'}」：${form.error}`
@@ -238,6 +249,42 @@ export function formatLedgerTime(at) {
   if (Number.isNaN(date.getTime())) return ''
   const pad = value => String(value).padStart(2, '0')
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+/** 校验手动增减星光表单：方向 add / reduce，数量 1–100 整数，原因必填 1–100 字。 */
+export function validateManualForm(raw = {}) {
+  const direction = raw.direction === 'reduce' ? 'reduce' : raw.direction === 'add' ? 'add' : ''
+  if (!direction) return {ok: false, field: 'direction', error: '请选择手动增加还是手动减少星光。'}
+  const amount = asInteger(raw.amount)
+  if (!Number.isInteger(amount) || amount < MANUAL_ADJUST_MIN || amount > MANUAL_ADJUST_MAX) {
+    return {ok: false, field: 'amount', error: `数量需要是 ${MANUAL_ADJUST_MIN}–${MANUAL_ADJUST_MAX} 之间的整数。`}
+  }
+  if (raw.reason !== undefined && raw.reason !== null && typeof raw.reason !== 'string') {
+    return {ok: false, field: 'reason', error: '原因必须是文字。'}
+  }
+  const reason = trimText(raw.reason ?? '')
+  if (!reason) return {ok: false, field: 'reason', error: '请填写手动增减星光的原因。'}
+  if (reason.length > MANUAL_REASON_MAX) return {ok: false, field: 'reason', error: `原因不能超过 ${MANUAL_REASON_MAX} 个字。`}
+  return {ok: true, value: {direction, amount, reason}}
+}
+
+/**
+ * 手动增加 / 减少星光：先做本地表单校验，再调用核心 manualAdjustStars 写余额与 source:'manual' 流水。
+ * 数量 1–100、原因 1–100 字、减少不能超过余额；任何失败都不改余额、不写流水（核心保证）。
+ * 调用方（家长后台设置）已通过家长 PIN 验证，这里不再验证密码；银行只读流水页不调用本函数。
+ */
+export function applyManualAdjust(state, {direction, amount, reason, date = today(), now = Date.now()} = {}) {
+  const checked = validateManualForm({direction, amount, reason})
+  if (!checked.ok) return {ok: false, error: checked.error, field: checked.field}
+  const sb = bankOf(state)
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
+  return manualAdjustStars(sb, {
+    direction: checked.value.direction,
+    amount: checked.value.amount,
+    reason: checked.value.reason,
+    date,
+    now
+  })
 }
 
 // 表单值 → 核心输入（只挑核心认识的字段，避免把界面状态带进去）。
@@ -280,9 +327,9 @@ function cloneBank(sb) {
 export function precheckTaskDraft(state, draft, date = today()) {
   if (!draft || !Array.isArray(draft.tasks)) return {ok: false, error: '任务配置格式不正确。'}
   const sb = bankOf(state)
-  if (!sb) return {ok: false, error: '没有找到星光银行数据，请重新打开游戏后再试。'}
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
   const copy = cloneBank(sb)
-  if (!copy) return {ok: false, error: '星光银行数据无法读取，请重新打开游戏后再试。'}
+  if (!copy) return {ok: false, error: '星光时间银行数据无法读取，请重新打开游戏后再试。'}
   // 先让核心在副本上校验：界面最终展示的是核心返回的原始错误文案。
   try {
     const result = saveTaskConfig(copy, taskInput(draft), {date, apply: 'today', resetCompleted: false, rng: () => 0.5})
@@ -302,9 +349,9 @@ export function precheckTaskDraft(state, draft, date = today()) {
 export function precheckAchievementDraft(state, achievements) {
   if (!Array.isArray(achievements)) return {ok: false, error: '成就配置格式不正确。'}
   const sb = bankOf(state)
-  if (!sb) return {ok: false, error: '没有找到星光银行数据，请重新打开游戏后再试。'}
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
   const copy = cloneBank(sb)
-  if (!copy) return {ok: false, error: '星光银行数据无法读取，请重新打开游戏后再试。'}
+  if (!copy) return {ok: false, error: '星光时间银行数据无法读取，请重新打开游戏后再试。'}
   // 先让核心在副本上校验：界面最终展示的是核心返回的原始错误文案。
   try {
     const result = saveAchievements(copy, achievementsInput(achievements))
@@ -322,7 +369,7 @@ export function precheckAchievementDraft(state, achievements) {
  */
 export function applyTaskDraft(state, draft, {date = today(), apply = 'today', resetCompleted = false, rng = Math.random} = {}) {
   const sb = bankOf(state)
-  if (!sb) return {ok: false, error: '没有找到星光银行数据，请重新打开游戏后再试。'}
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
   return saveTaskConfig(sb, taskInput(draft), {
     date,
     apply,
@@ -334,14 +381,14 @@ export function applyTaskDraft(state, draft, {date = today(), apply = 'today', r
 /** 真正保存成就配置：直接调用核心 saveAchievements。 */
 export function applyAchievements(state, achievements) {
   const sb = bankOf(state)
-  if (!sb) return {ok: false, error: '没有找到星光银行数据，请重新打开游戏后再试。'}
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
   return saveAchievements(sb, achievementsInput(achievements))
 }
 
 /** 真正恢复默认配置：直接调用核心 restoreDefaults（沿用今日/次日与是否重置已完成）。 */
 export function applyRestoreDefaults(state, {date = today(), apply = 'today', resetCompleted = false, rng = Math.random} = {}) {
   const sb = bankOf(state)
-  if (!sb) return {ok: false, error: '没有找到星光银行数据，请重新打开游戏后再试。'}
+  if (!sb) return {ok: false, error: '没有找到星光时间银行数据，请重新打开游戏后再试。'}
   return restoreDefaults(sb, {
     date,
     apply,
@@ -368,12 +415,12 @@ const TYPE_HINTS = {
 let instanceSeq = 0
 
 /**
- * 创建星光银行设置组件。
+ * 创建星光时间银行设置组件。
  * @param {{
  *   getState: () => object,
  *   commit?: () => void,
  *   notify?: (text: string) => void,
- *   onClose?: (reason: 'close'|'saved'|'restored') => void
+ *   onClose?: (reason: 'close'|'restored') => void
  * }} options
  * @returns {{open:(tab?:string)=>boolean, close:()=>void, isOpen:()=>boolean}}
  */
@@ -394,6 +441,8 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
   let taskDirty = false
   let achDirty = false
   let errorMessage = ''
+  let successMessage = ''
+  let manualForm = null
   let ledgerLimit = LEDGER_PAGE
   let busy = false
   let returnFocus = null
@@ -418,6 +467,10 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
 
   function showError(message) {
     errorMessage = typeof message === 'string' && message ? message : '操作没有成功，请稍后重试。'
+    if (successMessage) {
+      successMessage = ''
+      renderSuccess()
+    }
     renderError()
   }
 
@@ -427,6 +480,36 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     if (!box) return
     box.textContent = errorMessage
     box.hidden = !errorMessage
+  }
+
+  function clearSuccess() {
+    if (!successMessage) return
+    successMessage = ''
+    renderSuccess()
+  }
+
+  // 保存成功后的面板内可见反馈（不只是 toast / aria-live 隐藏区）。
+  function showSuccess(message) {
+    successMessage = typeof message === 'string' ? message : ''
+    if (successMessage) errorMessage = ''
+    renderSuccess()
+    renderError()
+  }
+
+  function renderSuccess() {
+    if (!dialog) return
+    const box = dialog.querySelector('[data-sb-success]')
+    if (!box) return
+    box.innerHTML = successMessage ? icon('check') + '<span>' + esc(successMessage) + '</span>' : ''
+    box.hidden = !successMessage
+  }
+
+  function focusSuccess() {
+    if (!dialog) return
+    const box = dialog.querySelector('[data-sb-success]')
+    if (box && !box.hidden) {
+      try { box.focus({preventScroll: true}) } catch {}
+    }
   }
 
   function announce(text) {
@@ -462,15 +545,18 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
 
   // ---- 草稿 ---------------------------------------------------------------
 
-  function loadDrafts(sb) {
+  function taskDraftFrom(sb) {
     const editing = taskConfigForEditing(sb)
-    taskDraft = {
+    return {
       tasks: (editing.tasks || []).map(task => ({
         id: task.id, name: task.name, desc: task.desc ?? '', reward: task.reward, enabled: task.enabled !== false
       })),
       fixedTaskIds: [...(editing.fixedTaskIds || [])]
     }
-    achDraft = ((sb && sb.config && sb.config.achievements) || []).map(achievement => ({
+  }
+
+  function achDraftFrom(sb) {
+    return ((sb && sb.config && sb.config.achievements) || []).map(achievement => ({
       id: achievement.id,
       name: achievement.name,
       desc: achievement.desc ?? '',
@@ -482,6 +568,25 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       order: achievement.order,
       type: achievement.type
     }))
+  }
+
+  // 只刷新任务池草稿/脏状态；成就池的草稿、脏状态与正在编辑的字段原样保留。
+  function refreshTaskDraft(sb) {
+    taskDraft = taskDraftFrom(sb)
+    taskDirty = false
+    taskEditor = null
+  }
+
+  // 只刷新成就池草稿/脏状态；任务池的草稿、脏状态与正在编辑的字段原样保留。
+  function refreshAchDraft(sb) {
+    achDraft = achDraftFrom(sb)
+    achDirty = false
+    achEditor = null
+  }
+
+  function loadDrafts(sb) {
+    taskDraft = taskDraftFrom(sb)
+    achDraft = achDraftFrom(sb)
     taskEditor = null
     achEditor = null
     taskDirty = false
@@ -531,9 +636,23 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     }
   }
 
+  function captureManualForm() {
+    if (!manualForm || !dialog) return
+    const form = dialog.querySelector('[data-sb-manual-form]')
+    if (!form) return
+    const amount = form.querySelector('[name="amount"]')
+    const reason = form.querySelector('[name="reason"]')
+    manualForm = {
+      ...manualForm,
+      amount: amount ? amount.value : manualForm.amount,
+      reason: reason ? reason.value : manualForm.reason
+    }
+  }
+
   function captureEditors() {
     captureTaskEditor()
     captureAchEditor()
+    captureManualForm()
   }
 
   // ---- 原生 dialog 骨架 ---------------------------------------------------
@@ -552,22 +671,23 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     dialog.innerHTML = [
       '<header class="sb-head">',
         '<div class="sb-heading">',
-          '<span class="sb-kicker">家长后台 · 星光银行</span>',
-          '<h2 id="' + uid + '-title" tabindex="-1" autofocus>' + icon('star') + '星光银行设置</h2>',
+          '<span class="sb-kicker">家长后台 · 星光时间银行</span>',
+          '<h2 id="' + uid + '-title" tabindex="-1" autofocus>' + icon('star') + '星光时间银行设置</h2>',
         '</div>',
-        '<button type="button" class="sb-close" data-sb-close aria-label="关闭星光银行设置">' + icon('close') + '</button>',
+        '<button type="button" class="sb-close" data-sb-close aria-label="关闭星光时间银行设置">' + icon('close') + '</button>',
       '</header>',
       '<div class="sb-balance" aria-live="polite">',
         icon('star'),
         '<span>当前星光余额</span><b data-sb-balance>0</b><span>颗</span>',
         '<small>余额与流水会一直保留</small>',
       '</div>',
-      '<div class="sb-tabs" role="tablist" aria-label="星光银行设置分类">',
+      '<div class="sb-tabs" role="tablist" aria-label="星光时间银行设置分类">',
         tabButton('tasks', 'check', '任务池'),
-        tabButton('achievements', 'star', '成就配置'),
+        tabButton('achievements', 'medal', '成就配置'),
         tabButton('ledger', 'coin', '星光流水'),
       '</div>',
       '<p class="sb-error" role="alert" data-sb-error hidden></p>',
+      '<p class="sb-success" role="status" tabindex="-1" data-sb-success hidden></p>',
       '<section class="sb-panel" id="' + uid + '-panel" role="tabpanel" tabindex="-1"></section>',
       '<p class="sb-sr" aria-live="polite" data-sb-live></p>',
       '<footer class="sb-foot">',
@@ -612,6 +732,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     if (balanceEl) balanceEl.textContent = String(balance)
     renderTabs()
     renderError()
+    renderSuccess()
     renderPanel(state, sb)
   }
 
@@ -620,7 +741,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const panel = dialog.querySelector('.sb-panel')
     if (!panel) return
     if (!sb) {
-      panel.innerHTML = '<div class="sb-empty">' + icon('star') + '<strong>没有找到星光银行数据</strong><p>请关闭设置后重新打开游戏，再来配置。</p></div>'
+      panel.innerHTML = '<div class="sb-empty">' + icon('star') + '<strong>没有找到星光时间银行数据</strong><p>请关闭设置后重新打开游戏，再来配置。</p></div>'
       return
     }
     if (activeTab === 'tasks') {
@@ -741,7 +862,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
             '<textarea id="' + uid + '-task-desc" name="desc" rows="3" maxlength="' + TASK_DESC_MAX + '" ' +
               'placeholder="怎样算完成？写清楚一点，孩子更容易理解。">' + esc(taskEditor.desc) + '</textarea>',
           '</label>',
-          '<div class="sb-form-grid">',
+          '<div class="sb-form-grid sb-task-grid">',
             '<label class="sb-field" for="' + uid + '-task-reward">',
               '<span>星光值</span>',
               '<span class="sb-input-with-unit">',
@@ -749,12 +870,14 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
                 '<span>颗</span>',
               '</span>',
             '</label>',
-            '<label class="sb-check sb-check-card" for="' + uid + '-task-enabled">',
-              '<input id="' + uid + '-task-enabled" name="enabled" type="checkbox"' + (taskEditor.enabled ? ' checked' : '') + '>',
-              '<span>启用这个任务<small>停用后不会出现在每日任务里</small></span>',
-            '</label>',
+            '<div class="sb-enable-cell">',
+              '<label class="sb-check sb-check-card" for="' + uid + '-task-enabled">',
+                '<input id="' + uid + '-task-enabled" name="enabled" type="checkbox"' + (taskEditor.enabled ? ' checked' : '') + '>',
+                '<span>启用这个任务<small>停用后不会出现在每日任务里</small></span>',
+              '</label>',
+            '</div>',
           '</div>',
-          '<p class="sb-hint">名称最多 40 个字，说明最多 300 个字；星光值需要是 1–9999 的整数。</p>',
+          '<p class="sb-hint">名称最多 40 个字，说明最多 300 个字；星光值需要是 1–100 的整数。</p>',
           '<div class="sb-form-actions">',
             '<button type="button" class="sb-btn sb-btn-quiet" data-sb-act="cancel-task-edit">取消</button>',
             '<button type="submit" class="sb-btn sb-btn-primary">' + icon('check') + (editing ? '保存修改到草稿' : '添加到任务池草稿') + '</button>',
@@ -773,12 +896,12 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const repeatable = achDraft.filter(item => item.repeatable === true).length
     const listHtml = achDraft.length
       ? '<ul class="sb-list">' + achDraft.map((achievement, index) => achievementItemHtml(achievement, index, progressById)).join('') + '</ul>'
-      : '<div class="sb-empty">' + icon('star') + '<strong>还没有配置成就</strong><p>新增一个成就，设置名字、星级、目标和奖励星光吧。</p></div>'
+      : '<div class="sb-empty">' + icon('medal') + '<strong>还没有配置成就</strong><p>新增一个成就，设置名字、星级、目标和奖励星光吧。</p></div>'
     return [
       '<div class="sb-tab-head">',
         '<div>',
           '<h3>成就配置</h3>',
-          '<p>保存后立即生效；同 id 的成就进度、连续确认日期与已完成次数会保留，被删除成就的进度记录会丢弃。</p>',
+          '<p>保存后立即生效。继续编辑同一条星光成就，已有进度、连续确认日期与完成次数会保留；删掉重建就算新的一条，进度从 0 开始。</p>',
         '</div>',
         '<button type="button" class="sb-btn sb-btn-honey" data-sb-act="add-ach">' + icon('plus') + '新增成就</button>',
       '</div>',
@@ -879,7 +1002,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
         '<div class="sb-tab-head">',
           '<div>',
             '<h3>' + (editing ? '编辑成就' : '新增成就') + '</h3>',
-            '<p>先保存到成就草稿，再点「保存成就配置」立即生效。同 id 的已有进度、连续确认日期与完成次数会保留。</p>',
+            '<p>先保存到成就草稿，再点「保存成就配置」立即生效。继续编辑同一条星光成就，已有进度、连续确认日期与完成次数会保留；删掉重建就算新的一条，进度从 0 开始。</p>',
           '</div>',
         '</div>',
         '<form class="sb-form" data-sb-ach-form novalidate autocomplete="off">',
@@ -923,7 +1046,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
               '<span>启用这个成就<small>停用后孩子看不到，也无法确认</small></span>',
             '</label>',
           '</div>',
-          '<p class="sb-hint">单独成就目标固定为 1；进度成就至少 2 次；连续天数每个本地日最多确认一次。奖励星光需要是 1–9999 的整数。</p>',
+          '<p class="sb-hint">单独成就目标固定为 1；进度成就至少 2 次；连续天数每个本地日最多确认一次。奖励星光需要是 1–100 的整数。</p>',
           '<div class="sb-form-actions">',
             '<button type="button" class="sb-btn sb-btn-quiet" data-sb-act="cancel-ach-edit">取消</button>',
             '<button type="submit" class="sb-btn sb-btn-primary">' + icon('check') + (editing ? '保存修改到草稿' : '添加到成就草稿') + '</button>',
@@ -952,13 +1075,64 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
 
   // ---- 渲染：星光流水 -----------------------------------------------------
 
+  function manualBlockHtml(sb) {
+    const balance = Number.isSafeInteger(sb?.balance) ? sb.balance : 0
+    const form = manualForm
+    const direction = form && form.direction === 'reduce' ? 'reduce' : 'add'
+    const isReduce = direction === 'reduce'
+    const label = isReduce ? '手动减少星光' : '手动增加星光'
+    const buttons = [
+      '<div class="sb-manual-buttons" role="group" aria-label="手动增减星光">',
+        '<button type="button" class="sb-btn sb-manual-add' + (form && !isReduce ? ' is-active' : '') + '" data-sb-act="manual-open" data-direction="add" aria-pressed="' + (!!form && !isReduce) + '"><span class="sb-manual-sign" aria-hidden="true">＋</span>手动增加星光</button>',
+        '<button type="button" class="sb-btn sb-manual-reduce' + (form && isReduce ? ' is-active' : '') + '" data-sb-act="manual-open" data-direction="reduce" aria-pressed="' + (!!form && isReduce) + '"><span class="sb-manual-sign" aria-hidden="true">−</span>手动减少星光</button>',
+      '</div>'
+    ].join('')
+    let formHtml = ''
+    if (form) {
+      const amount = form.amount === undefined || form.amount === null ? '' : form.amount
+      const reason = form.reason === undefined || form.reason === null ? '' : form.reason
+      formHtml = [
+        '<form class="sb-manual-form" data-sb-manual-form novalidate autocomplete="off" aria-label="' + label + '">',
+          '<div class="sb-manual-form-head">',
+            '<strong>' + label + '</strong>',
+            '<span>当前余额 <b>' + balance + '</b> 颗' + (isReduce ? '；减少不能超过余额' : '') + '</span>',
+          '</div>',
+          '<div class="sb-manual-fields">',
+            '<label class="sb-field sb-manual-amount" for="' + uid + '-manual-amount">',
+              '<span>数量 <em>必填</em></span>',
+              '<span class="sb-input-with-unit">',
+                '<input id="' + uid + '-manual-amount" name="amount" type="number" inputmode="numeric" min="' + MANUAL_ADJUST_MIN + '" max="' + MANUAL_ADJUST_MAX + '" step="1" placeholder="1–100" value="' + esc(amount) + '" required>',
+                '<span>颗</span>',
+              '</span>',
+            '</label>',
+            '<label class="sb-field sb-manual-reason" for="' + uid + '-manual-reason">',
+              '<span>原因 <em>必填</em></span>',
+              '<input id="' + uid + '-manual-reason" name="reason" type="text" maxlength="' + MANUAL_REASON_MAX + '" autocomplete="off" placeholder="' + (isReduce ? '例如：今天兑换了额外的屏幕时间' : '例如：今天主动帮家里做了家务') + '" value="' + esc(reason) + '" required>',
+            '</label>',
+          '</div>',
+          '<p class="sb-hint">数量只能是 1–100 的整数；原因必填，1–100 个字。确认后会立即更新余额并写入星光流水。</p>',
+          '<div class="sb-form-actions">',
+            '<button type="button" class="sb-btn sb-btn-quiet" data-sb-act="manual-cancel">取消</button>',
+            '<button type="submit" class="sb-btn ' + (isReduce ? 'sb-btn-warn' : 'sb-btn-primary') + '">' + icon('check') + '确认' + (isReduce ? '减少' : '增加') + '星光</button>',
+          '</div>',
+        '</form>'
+      ].join('')
+    }
+    return '<section class="sb-manual" aria-label="手动增减星光">' +
+      '<div class="sb-manual-head">' +
+        '<div><h4>手动增减星光</h4><p>家长后台已通过密码确认，这里不用再输密码。调整会立刻更新余额，并记入下面的星光流水。</p></div>' +
+      '</div>' +
+      buttons + formHtml +
+      '</section>'
+  }
+
   function ledgerPanelHtml(sb) {
     const all = Array.isArray(sb.ledger) ? sb.ledger : []
     const entries = listLedger(sb, ledgerLimit)
     const balance = Number.isSafeInteger(sb.balance) ? sb.balance : 0
     const rowsHtml = entries.length
       ? '<ul class="sb-ledger">' + entries.map(ledgerRowHtml).join('') + '</ul>'
-      : '<div class="sb-empty">' + icon('coin') + '<strong>还没有星光流水</strong><p>完成今日任务或成就、兑换游玩时间后，每一笔收入和支出都会记在这里。</p></div>'
+      : '<div class="sb-empty">' + icon('coin') + '<strong>还没有星光流水</strong><p>完成今日任务或成就、兑换游玩时间，或在上方手动增减星光后，每一笔收入和支出都会记在这里。</p></div>'
     const moreCount = Math.max(0, all.length - entries.length)
     const moreHtml = moreCount > 0
       ? '<div class="sb-more"><button type="button" class="sb-btn sb-btn-quiet" data-sb-act="load-more">显示更早的 ' + Math.min(LEDGER_PAGE, moreCount) + ' 条</button><small>已显示最近 ' + entries.length + ' 条，共 ' + all.length + ' 条</small></div>'
@@ -967,7 +1141,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       '<div class="sb-tab-head">',
         '<div>',
           '<h3>星光流水</h3>',
-          '<p>记录任务、成就、兑换与 GM 调整带来的每一笔星光变动，最新的在最上面。</p>',
+          '<p>记录任务、成就、兑换、GM 与手动调整带来的每一笔星光变动，最新的在最上面。</p>',
         '</div>',
       '</div>',
       '<div class="sb-ledger-summary">',
@@ -975,6 +1149,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
         '<span>共 <b>' + all.length + '</b> 条记录</span>',
         '<small>最多保留最近 500 条</small>',
       '</div>',
+      manualBlockHtml(sb),
       rowsHtml,
       moreHtml
     ].join('')
@@ -984,19 +1159,26 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const amount = Number.isSafeInteger(entry.amount) ? entry.amount : 0
     const earning = amount >= 0
     const label = ledgerSourceLabel(entry)
-    const note = entry.note || (earning ? '星光收入' : '星光支出')
+    const title = typeof entry.title === 'string' ? entry.title.trim() : ''
+    const rawNote = typeof entry.note === 'string' ? entry.note : ''
+    const manual = entry.source === 'manual' || title !== ''
+    const heading = manual ? (title || label) : label
+    const desc = manual ? rawNote : (rawNote || (earning ? '星光收入' : '星光支出'))
     const time = formatLedgerTime(entry.at) || entry.date || ''
     const after = Number.isSafeInteger(entry.balanceAfter) ? entry.balanceAfter : 0
+    // 手动增减：标题用流水自带的 title（手动增加/减少星光），描述是家长填写的原因；
+    // 旧流水没有 title，仍旧用来源标签作标题、note 作说明。
+    const sourceNote = manual ? '<span class="sb-ledger-source">' + esc(label) + '</span> · ' : ''
     return [
-      '<li class="sb-ledger-row">',
+      '<li class="sb-ledger-row' + (manual ? ' is-manual' : '') + '" data-ledger-source="' + esc(entry.source || '') + '">',
         '<span class="sb-ledger-badge ' + (earning ? 'is-earn' : 'is-spend') + '" aria-hidden="true">' + (earning ? '+' : '−') + '</span>',
         '<div class="sb-ledger-main">',
           '<div class="sb-ledger-top">',
-            '<strong>' + esc(label) + '</strong>',
+            '<strong>' + esc(heading) + '</strong>',
             '<span class="sb-ledger-amt ' + (earning ? 'is-earn' : 'is-spend') + '">' + (amount > 0 ? '+' : '') + amount + ' 星光</span>',
           '</div>',
-          '<p>' + esc(note) + '</p>',
-          '<small>' + esc(time) + ' · 变更后余额 ' + after + ' 颗</small>',
+          desc ? '<p>' + esc(desc) + '</p>' : '',
+          '<small>' + sourceNote + esc(time) + ' · 变更后余额 ' + after + ' 颗</small>',
         '</div>',
       '</li>'
     ].join('')
@@ -1021,6 +1203,8 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     if (!sb) return false
     activeTab = normalizeTab(tab)
     errorMessage = ''
+    successMessage = ''
+    manualForm = null
     ledgerLimit = LEDGER_PAGE
     flow = null
     busy = false
@@ -1046,6 +1230,8 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     taskEditor = null
     achEditor = null
     errorMessage = ''
+    successMessage = ''
+    manualForm = null
     const target = returnFocus
     returnFocus = null
     try {
@@ -1075,8 +1261,10 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       return
     }
     captureEditors()
+    captureManualForm()
     activeTab = next
     clearError()
+    clearSuccess()
     render()
     const panel = dialog.querySelector('.sb-panel')
     if (panel) panel.scrollTop = 0
@@ -1098,9 +1286,9 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     finishClose('close')
   }
 
-  // ---- 保存成功后的统一收尾 -------------------------------------------------
+  // ---- 保存成功后的收尾 -----------------------------------------------------
 
-  function finishAfterSave(text, reason = 'saved') {
+  function runCommitAndNotify(text) {
     try {
       if (typeof commit === 'function') commit()
     } catch (error) {
@@ -1111,13 +1299,127 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     } catch (error) {
       console.error('[starBankSettings] notify 回调出错', error)
     }
-    finishClose(reason)
+  }
+
+  // 任务保存成功：不关闭面板、不换页签；只刷新任务草稿并清 taskDirty，成就一侧原样保留。
+  function afterTaskSaved(text) {
+    runCommitAndNotify(text)
+    const state = readState()
+    const sb = bankOf(state)
+    if (sb) refreshTaskDraft(sb)
+    errorMessage = ''
+    showSuccess(text)
+    render()
+    focusSuccess()
+  }
+
+  // 成就保存成功：不关闭面板、不换页签；只刷新成就草稿并清 achDirty，任务一侧（草稿/脏状态/编辑器）原样保留。
+  function afterAchievementsSaved(text) {
+    runCommitAndNotify(text)
+    const state = readState()
+    const sb = bankOf(state)
+    if (sb) refreshAchDraft(sb)
+    errorMessage = ''
+    showSuccess(text)
+    render()
+    focusSuccess()
+  }
+
+  // 恢复默认仍同时重置两池：成功后按原行为关闭面板并通知上层（onClose('restored')）。
+  function finishAfterRestore(text) {
+    runCommitAndNotify(text)
+    finishClose('restored')
+  }
+
+  // ---- 星光流水：手动增减星光（仅家长后台设置内，无需再次验证 PIN） ----------
+
+  function openManualForm(direction) {
+    const next = direction === 'reduce' ? 'reduce' : 'add'
+    captureManualForm()
+    clearError()
+    clearSuccess()
+    const current = manualForm || {amount: '', reason: ''}
+    manualForm = {direction: next, amount: current.amount ?? '', reason: current.reason ?? ''}
+    render()
+    const panel = dialog.querySelector('.sb-panel')
+    if (panel) panel.scrollTop = 0
+    focusById(uid + '-manual-amount', true)
+  }
+
+  function focusManualButton(direction) {
+    if (!dialog) return
+    const button = Array.from(dialog.querySelectorAll('[data-sb-act="manual-open"]')).find(item => item.dataset.direction === direction)
+    if (button) {
+      try { button.focus({preventScroll: true}) } catch {}
+    } else focusPanel()
+  }
+
+  function cancelManualForm() {
+    const direction = manualForm && manualForm.direction === 'reduce' ? 'reduce' : 'add'
+    manualForm = null
+    clearError()
+    render()
+    focusManualButton(direction)
+  }
+
+  function submitManualForm(form) {
+    if (!manualForm) return
+    const direction = manualForm.direction === 'reduce' ? 'reduce' : 'add'
+    const amountInput = form.querySelector('[name="amount"]')
+    const reasonInput = form.querySelector('[name="reason"]')
+    const checked = validateManualForm({
+      direction,
+      amount: amountInput ? amountInput.value : '',
+      reason: reasonInput ? reasonInput.value : ''
+    })
+    if (!checked.ok) {
+      showError(checked.error)
+      const target = checked.field === 'amount' ? amountInput : checked.field === 'reason' ? reasonInput : null
+      if (target && typeof target.focus === 'function') {
+        target.focus()
+        if (target.tagName === 'INPUT' && typeof target.select === 'function') target.select()
+      }
+      return
+    }
+    const state = readState()
+    const sb = bankOf(state)
+    if (!sb) {
+      showError('没有找到星光时间银行数据，请重新打开游戏后再试。')
+      return
+    }
+    let result
+    try {
+      result = applyManualAdjust(state, {
+        direction: checked.value.direction,
+        amount: checked.value.amount,
+        reason: checked.value.reason,
+        date: today(),
+        now: Date.now()
+      })
+    } catch (error) {
+      result = {ok: false, error: error?.message || '手动调整失败，请稍后重试。'}
+    }
+    if (!result || result.ok !== true) {
+      showError((result && result.error) || '手动调整失败，请稍后重试。')
+      return
+    }
+    manualForm = null
+    const text = '已手动' + (checked.value.direction === 'reduce' ? '减少' : '增加') + ' ' + checked.value.amount + ' 颗星光，并记入星光流水。'
+    runCommitAndNotify(text)
+    errorMessage = ''
+    showSuccess(text)
+    render()
+    // 回到流水页顶部：成功提示 + 手动增减区 + 刚写入的第一条流水都在视野内。
+    const panel = dialog.querySelector('.sb-panel')
+    if (panel) panel.scrollTop = 0
+    focusSuccess()
   }
 
   // ---- 任务池：编辑草稿 -----------------------------------------------------
 
   function beginTaskEdit(id = null) {
     clearError()
+    clearSuccess()
     if (id === null || id === undefined) {
       taskEditor = {
         mode: 'new',
@@ -1206,13 +1508,14 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const existing = taskDraft.tasks.findIndex(task => task.id === entry.id)
     if (taskEditor.mode === 'edit' && existing >= 0) taskDraft.tasks.splice(existing, 1, entry)
     else if (existing >= 0) {
-      showError('任务 id 发生了冲突，请取消后重新新增。')
+      showError('任务发生了冲突，请取消后重新新增。')
       return
     } else taskDraft.tasks.push(entry)
     if (!entry.enabled) taskDraft.fixedTaskIds = taskDraft.fixedTaskIds.filter(id => id !== entry.id)
     taskDirty = true
     taskEditor = null
     clearError()
+    clearSuccess()
     render()
     announce('任务已保存到草稿，记得点击“保存任务配置”。')
     focusTaskAction(entry.id)
@@ -1229,6 +1532,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     if (kind === 'task') taskDirty = true
     else achDirty = true
     clearError()
+    clearSuccess()
     render()
     announce('「' + moved.name + '」已' + (dir === 'up' ? '上移' : '下移'))
     focusMoveButton(kind, id, dir)
@@ -1247,6 +1551,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
 
   function toggleFixed(id, checked) {
     clearError()
+    clearSuccess()
     const task = taskDraft.tasks.find(item => item.id === id)
     if (!task) return
     if (checked) {
@@ -1273,9 +1578,10 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const task = taskDraft.tasks.find(item => item.id === id)
     if (!task) return
     clearError()
+    clearSuccess()
     const confirmed = await askConfirm({
       title: '删除任务「' + task.name + '」？',
-      message: '任务会从任务池草稿中移除；点击「保存任务配置」并选择生效时间后，才会真正生效。',
+      message: '任务会从任务池草稿中移除；点击「保存任务配置」并选择生效时间后，才会真正生效。删掉后重新新增，就算名字一样，也算一条新任务。',
       confirmText: '删除',
       cancelText: '保留',
       danger: true
@@ -1297,9 +1603,10 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const achievement = achDraft.find(item => item.id === id)
     if (!achievement) return
     clearError()
+    clearSuccess()
     const confirmed = await askConfirm({
       title: '删除成就「' + achievement.name + '」？',
-      message: '保存成就配置后，这个成就的定义、进度与完成记录都会丢弃；取消或未保存则不受影响。',
+      message: '保存成就配置后，这条星光成就和它的进度、完成记录都会丢弃。删掉重建就算新的一条，进度从 0 开始；取消或未保存则不受影响。',
       confirmText: '删除',
       cancelText: '保留',
       danger: true
@@ -1320,25 +1627,17 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
   async function saveTasks() {
     if (busy) return
     clearError()
+    clearSuccess()
     captureEditors()
     if (taskEditor) {
       showError('请先保存或取消正在编辑的任务。')
       return
     }
-    if (achDirty || achEditor) {
-      const ok = await askConfirm({
-        title: '成就配置还有未保存的修改',
-        message: '保存任务配置后会关闭设置面板，成就里未保存的修改会丢失。要继续保存任务配置吗？',
-        confirmText: '继续保存任务',
-        cancelText: '返回',
-        danger: true
-      })
-      if (!ok || !dialog || !dialog.open) return
-    }
+    // 任务池保存与成就池互相独立：不检查 achDirty / achEditor，也不弹跨池警告；保存后保留成就草稿。
     const state = readState()
     const sb = bankOf(state)
     if (!sb) {
-      showError('没有找到星光银行数据，请重新打开游戏后再试。')
+      showError('没有找到星光时间银行数据，请重新打开游戏后再试。')
       return
     }
     // precheckTaskDraft 会先把草稿交给核心在副本上校验，并返回核心的原始错误文案。
@@ -1353,25 +1652,17 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
   async function saveAchievementsFlow() {
     if (busy) return
     clearError()
+    clearSuccess()
     captureEditors()
     if (achEditor) {
       showError('请先保存或取消正在编辑的成就。')
       return
     }
-    if (taskDirty || taskEditor) {
-      const ok = await askConfirm({
-        title: '任务池还有未保存的修改',
-        message: '保存成就配置后会关闭设置面板，任务池里未保存的修改会丢失。要只保存成就并关闭吗？',
-        confirmText: '保存成就并关闭',
-        cancelText: '返回',
-        danger: true
-      })
-      if (!ok || !dialog || !dialog.open) return
-    }
+    // 成就池保存与任务池互相独立：不检查 taskDirty / taskEditor，也不弹跨池警告；保存后保留任务草稿/编辑器。
     const state = readState()
     const sb = bankOf(state)
     if (!sb) {
-      showError('没有找到星光银行数据，请重新打开游戏后再试。')
+      showError('没有找到星光时间银行数据，请重新打开游戏后再试。')
       return
     }
     // precheckAchievementDraft 会先把草稿交给核心在副本上校验，并返回核心的原始错误文案。
@@ -1390,17 +1681,18 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       showError((result && result.error) || '成就配置保存失败，请检查后重试。')
       return
     }
-    finishAfterSave('成就配置已保存，立即生效', 'saved')
+    afterAchievementsSaved('成就配置已保存，立即生效')
   }
 
   async function restoreDefaultFlow() {
     if (busy || !dialog || !dialog.open) return
     clearError()
+    clearSuccess()
     captureEditors()
     if (hasUnsaved()) {
       const ok = await askConfirm({
         title: '恢复默认会丢弃未保存的修改',
-        message: '任务池或成就里未保存的修改会丢失；恢复默认后，星光余额与流水仍然保留。',
+        message: '任务池或成就里未保存的修改会丢失；恢复默认会同时重置任务池与成就配置，星光余额与流水仍然保留。',
         confirmText: '继续恢复默认',
         cancelText: '先不恢复',
         danger: true
@@ -1418,7 +1710,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     flowDialog.className = 'family-dialog star-bank-dialog sb-flow'
     flowDialog.setAttribute('aria-labelledby', uid + '-flow-title')
     flowDialog.innerHTML = [
-      '<span class="sb-flow-kicker" data-sb-flow-kicker>星光银行设置</span>',
+      '<span class="sb-flow-kicker" data-sb-flow-kicker>星光时间银行设置</span>',
       '<h2 id="' + uid + '-flow-title" tabindex="-1"></h2>',
       '<div class="sb-flow-body" data-sb-flow-body></div>',
       '<p class="sb-error" role="alert" tabindex="-1" data-sb-flow-error hidden></p>',
@@ -1483,7 +1775,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const state = readState()
     const sb = bankOf(state)
     if (!sb) {
-      showError('没有找到星光银行数据，请重新打开游戏后再试。')
+      showError('没有找到星光时间银行数据，请重新打开游戏后再试。')
       return
     }
     const date = today()
@@ -1551,7 +1843,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       errorEl.textContent = flow.error || ''
       errorEl.hidden = !flow.error
     }
-    if (kicker) kicker.textContent = '星光银行设置 · 第 ' + flow.step + ' 步 / 共 2 步'
+    if (kicker) kicker.textContent = '星光时间银行设置 · 第 ' + flow.step + ' 步 / 共 2 步'
     let title = ''
     let body = ''
     let actions = ''
@@ -1560,7 +1852,7 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       if (isDefaults) {
         body = [
           '<div class="sb-warning-box"><strong>将恢复内置的默认方案</strong>',
-            '<p>任务池、固定任务和成就配置都会恢复为默认。星光余额和全部流水不受影响；同 id 的成就进度与已完成次数保留，自定义成就的进度记录会随定义删除。</p>',
+            '<p>任务池、固定任务和成就配置都会恢复为默认。星光余额和全部流水不受影响。默认方案里同一条星光成就的已有进度、连续确认日期与完成次数会保留；自定义或被删掉的成就记录会丢弃——删掉重建就算新的一条，进度从 0 开始。</p>',
             '<p>任务池按下面的选择今日或次日生效；<b>成就配置会立即恢复默认</b>。当前未保存的修改不会保留。</p>',
           '</div>',
           '<p class="sb-flow-q">任务池什么时候按默认配置生效？</p>',
@@ -1686,14 +1978,17 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     }
     flowDialog.close()
     flow = null
-    const text = mode === 'defaults'
-      ? '已恢复默认的星光银行配置'
-      : apply === 'next'
-        ? '任务配置已保存，明天起生效'
-        : reset
-          ? '任务配置已保存，今天的任务已重置'
-          : '任务配置已保存，今天未完成的任务已更新'
-    finishAfterSave(text, mode === 'defaults' ? 'restored' : 'saved')
+    if (mode === 'defaults') {
+      finishAfterRestore('已恢复默认的星光时间银行配置')
+      return
+    }
+    const text = apply === 'next'
+      ? '任务配置已保存，明天起生效'
+      : reset
+        ? '任务配置已保存，今天的任务已重置'
+        : '任务配置已保存，今天未完成的任务已更新'
+    // 任务保存成功：留在当前任务页签，面板内显示成功提示；另一边（成就）草稿/编辑器不动。
+    afterTaskSaved(text)
   }
 
   // ---- 确认 dialog（删除 / 放弃 / 跨页签提醒） --------------------------------
@@ -1802,6 +2097,8 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
       case 'move-ach': moveDraftItem('ach', id, button.dataset.dir); break
       case 'save-ach': guardAsync(saveAchievementsFlow()); break
       case 'defaults': guardAsync(restoreDefaultFlow()); break
+      case 'manual-open': openManualForm(button.dataset.direction || 'add'); break
+      case 'manual-cancel': cancelManualForm(); break
       case 'load-more': {
         ledgerLimit += LEDGER_PAGE
         render()
@@ -1829,7 +2126,9 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
 
   function onDialogInput(ev) {
     const el = ev.target
-    if (errorMessage && el instanceof Element && dialog && dialog.contains(el)) clearError()
+    if (!(el instanceof Element) || !dialog || !dialog.contains(el)) return
+    if (errorMessage) clearError()
+    if (successMessage) clearSuccess()
   }
 
   function onDialogSubmit(ev) {
@@ -1838,10 +2137,12 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     ev.preventDefault()
     if (form.matches('[data-sb-task-form]')) submitTaskEditor(form)
     else if (form.matches('[data-sb-ach-form]')) submitAchEditor(form)
+    else if (form.matches('[data-sb-manual-form]')) submitManualForm(form)
   }
 
   function beginAchEdit(id = null) {
     clearError()
+    clearSuccess()
     if (id === null || id === undefined) {
       achEditor = {
         mode: 'new',
@@ -1918,12 +2219,13 @@ export function createStarBankSettings({getState, commit, notify, onClose} = {})
     const existing = achDraft.findIndex(item => item.id === entry.id)
     if (achEditor.mode === 'edit' && existing >= 0) achDraft.splice(existing, 1, entry)
     else if (existing >= 0) {
-      showError('成就 id 发生了冲突，请取消后重新新增。')
+      showError('成就发生了冲突，请取消后重新新增。')
       return
     } else achDraft.push(entry)
     achDirty = true
     achEditor = null
     clearError()
+    clearSuccess()
     render()
     announce('成就已保存到草稿，记得点击“保存成就配置”。')
     focusAchAction(entry.id)

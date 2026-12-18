@@ -206,7 +206,7 @@ test('the north-east headland is real coast: lawn, continuous sand ring and sea 
 
 test('the star-bank landing, rotated door, map pin and painted road are in sync',()=>{
   assert.ok(places.bank)
-  assert.equal(places.bank.name,'星光银行')
+  assert.equal(places.bank.name,'星光时间银行')
   assert.equal(places.bank.icon,'bank')
   assert.deepEqual(places.bank.land,starBankLand)
   assert.equal(region(...places.bank.land),'bank')

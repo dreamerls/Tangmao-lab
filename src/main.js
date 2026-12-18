@@ -94,6 +94,14 @@ const playClock=createPlayClock({onAddTime:()=>{
 }})
 const taskLockKey='paw.public.taskLock.v1'
 let taskLock=null,onboardingBusy=false
+// 「再听一遍」 inside a generic askFirst confirmation should behave like the
+// other read-aloud buttons: if sound is currently off, turn it on first.
+askBox.addEventListener('click',ev=>{
+  if(!ev.target.closest?.('[data-act="listenAsk"]')||s.sound)return
+  s.sound=true
+  configureAudio(s)
+  commit()
+},true)
 ensureStarBankDay()
 
 function applyProfile(){
@@ -594,8 +602,8 @@ function show(pageName='',section='',speak=true){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='home'
     action.innerHTML=bankView()
-    read='欢迎来到星光银行！点猫头鹰、任务摆台或成就书看看吧。'
-    // 星光银行相关页面一律不自动朗读（保留 read 文本，供无障碍 / 测试使用）。
+    read='欢迎来到星光时间银行！摸一摸星羽，或看看任务摆台、成就书和星光流水吧。'
+    // 星光时间银行相关页面一律不自动朗读（保留 read 文本，供无障碍 / 测试使用）。
     return
   }
   if(['starTasks','taskLock','starBank'].includes(page)){
@@ -797,7 +805,10 @@ function closeToys(){
   toybox.innerHTML=''
 }
 function toyAction(act,k,confirmed){
-  if(act==='toyVoice'){say(toyRead);return}
+  if(act==='toyVoice'){
+    if(!s.sound){s.sound=true;configureAudio(s);commit()}
+    say(toyRead);return
+  }
   if(act==='exit'||act==='closeToys'){closeToys();return}
   if(act==='buyToys'){
     closeToys()
@@ -1018,7 +1029,7 @@ function travel(k){
       if(!s.blessing.surprise){alreadyPrayed();return}
       message('星光蝶在等你','starwing',2100,'跟着星光蝶去找宝藏吧！')
     }else if(k==='mist'&&playerRank(s).level>=30)message('雾散啦！','islands',1700,'雾散啦！点一下桥，去岛外看看吧！')
-    else if(k==='bank')message(point.name+'到啦！',point.icon,1750) // 星光银行到站提示不朗读
+    else if(k==='bank')message(point.name+'到啦！',point.icon,1750) // 星光时间银行到站提示不朗读
     else message(k==='mist'?'30 级雾散':point.name,point.icon,1750,point.line)
     play('open')
   },true)
@@ -1216,9 +1227,8 @@ function run(value,confirmed=false){
     case 'starBank':{
       ensureStarBankDay()
       if(k==='owl'){
-        world.wakeOwl?.()
+        world.nudgeOwl?.()
         play('owl')
-        show('starBank','tasks')
       }else if(k==='achievements'){
         show('starBank','ach-all')
       }else{
@@ -1385,8 +1395,9 @@ function run(value,confirmed=false){
       if(page==='basket'&&ingredients.includes(k)){play('bubble');say(names[k]+'。')}
       break
     case 'say':
-      // 星光银行相关房间 / 页面不触发语音（防御旧入口残留的 say 动作）。
-      if(room==='bank'||['bank','starTasks','taskLock','starBank'].includes(page))break
+      // 星光时间银行相关页面不触发语音（防御旧入口残留的 say 动作）。
+      // 只按 page 判断：从银行房间打开设置等非星光页面时仍应能朗读。
+      if(['bank','starTasks','taskLock','starBank'].includes(page))break
       if(!s.sound){s.sound=true;configureAudio(s);commit()}
       say(read)
       break

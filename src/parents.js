@@ -71,6 +71,38 @@ function time(seconds){
   return Math.floor(seconds/60)+'分'+String(seconds%60).padStart(2,'0')+'秒'
 }
 
+// 家长后台编辑态的倒计时暂停：
+// - 正确输入家长 PIN 进入编辑态后 hold('family')；关闭家长后台、退出编辑态（reset 回 PIN / 首次设置页）时 release('family')。
+// - hold 不改变 started / 其它 hold（task 等），也不改变 changed() 看的设置字段，所以不会触发 update/reset 递归或重置表单。
+// - 对没有 hold/release 的 control stub 保持兼容（旧测试或降级环境）。
+export function createFamilyTimerHold(control){
+  let holding=false
+  const canHold=typeof control?.hold==='function'
+  const canRelease=typeof control?.release==='function'
+  return {
+    get holding(){return holding},
+    pause(){
+      if(holding||!canHold)return false
+      try{
+        control.hold('family')
+        holding=true
+        return true
+      }catch{
+        holding=false
+        return false
+      }
+    },
+    resume(){
+      if(!holding)return false
+      holding=false
+      if(canRelease){
+        try{control.release('family')}catch{}
+      }
+      return true
+    }
+  }
+}
+
 export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   const rest=restPage()
   const admin=familyDialog('admin',
@@ -89,6 +121,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   const form=admin.querySelector('form')
   const closeButton=admin.querySelector('.family-close')
   let mode,base,verifiedPin='',busy=false
+  const timerHold=createFamilyTimerHold(control)
 
   function update(state){
     if(state.locked){
@@ -130,7 +163,9 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
 
   function reset(state){
     verifiedPin=''
+    // 先把 base 指向新状态：resume() 触发的 onChange → update 会对比 base，不会再次 reset 形成递归。
     base=state
+    timerHold.resume()
     render(!state.storageOk?'storage':state.hasPin?'verify':'setup')
   }
 
@@ -146,7 +181,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       (setup?pinField('confirm','确认密码'):'')+
       (setup||mode==='edit'?limitFields(base):'')+
       (mode==='edit'?'<button type="button" class="family-change" aria-expanded="false">更改家长密码</button><div class="family-new"></div>':'')+
-      (mode==='edit'&&typeof onStarSettings==='function'?'<button type="button" class="family-star-settings" aria-haspopup="dialog">'+icon('bank')+'星光银行设置</button>':'')+
+      (mode==='edit'&&typeof onStarSettings==='function'?'<button type="button" class="family-star-settings" aria-haspopup="dialog">'+icon('bank')+'星光时间银行设置</button>':'')+
       '<div class="family-error" role="alert"></div>'+
       '<button type="submit">'+icon(verify?'lock':'check')+action+'</button>'
     const limit=form.querySelector('#family-limit')
@@ -195,6 +230,8 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     verifiedPin=''
     form.replaceChildren()
     admin.close()
+    // 先关家长后台再恢复计时：若剩余为 0，release 触发的 update 会按既有规则打开休息页。
+    timerHold.resume()
   }
 
   function error(message,input){
@@ -260,6 +297,8 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       if(changed(latest))return update(latest)
       verifiedPin=pin
       render('edit')
+      // 只有通过家长 PIN 进入编辑态才暂停倒计时；PIN 验证页 / 首次设置页不暂停。
+      timerHold.pause()
       admin.querySelector('h2').focus()
     }else close()
     update(latest)

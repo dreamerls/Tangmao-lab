@@ -1321,7 +1321,7 @@ for (const [reason, corrupt] of [
 }
 
 // ---------------------------------------------------------------------------
-// 星光银行（state.starBank）的存档接入 / 旧存档迁移
+// 星光时间银行（state.starBank）的存档接入 / 旧存档迁移
 // ---------------------------------------------------------------------------
 
 test('newGame includes a validated Star Bank with an empty wallet, default pools and today\'s tasks', () => {
@@ -1333,8 +1333,8 @@ test('newGame includes a validated Star Bank with an empty wallet, default pools
   assert.deepEqual(sb.ledger, [])
   assert.equal(sb.ledgerSeq, 1)
   assert.equal(sb.pending, null)
-  assert.equal(sb.config.tasks.length, 18)
-  assert.equal(sb.config.achievements.length, 7)
+  assert.equal(sb.config.tasks.length, 7)
+  assert.equal(sb.config.achievements.length, 4)
   assert.deepEqual(sb.config.fixedTaskIds, [])
   assert.equal(sb.config.defaultsVersion, STAR_BANK_DEFAULTS.version)
   assert.equal(sb.daily.date, today())
@@ -1364,8 +1364,8 @@ test('old saves without starBank migrate to an empty wallet with the default poo
   assert.equal(migrated.starBank.version, STAR_BANK_VERSION)
   assert.equal(migrated.starBank.balance, 0)
   assert.deepEqual(migrated.starBank.ledger, [])
-  assert.equal(migrated.starBank.config.tasks.length, 18)
-  assert.equal(migrated.starBank.config.achievements.length, 7)
+  assert.equal(migrated.starBank.config.tasks.length, 7)
+  assert.equal(migrated.starBank.config.achievements.length, 4)
   assert.deepEqual(migrated.starBank.config.fixedTaskIds, [])
   assert.equal(migrated.starBank.daily.date, today())
   assert.equal(migrated.starBank.daily.tasks.length, 3)
@@ -1384,18 +1384,18 @@ test('Star Bank progress round-trips through validate, stays independent from co
   const date = today()
   const task = s.starBank.daily.tasks[0]
   assert.equal(completeTask(s.starBank, task.id, {date, now: 123456}).ok, true)
-  assert.equal(confirmAchievement(s.starBank, 'challenge_ladder', {date, now: 123457}).ok, true)
+  assert.equal(confirmAchievement(s.starBank, 'ach_2', {date, now: 123457}).ok, true)
   assert.equal(gmAdjustStars(s.starBank, 2, {date, now: 123458, note: '测试'}).ok, true)
   const before = {coins: s.coins, xp: s.xp, total: s.total, xpDay: structuredClone(s.xpDay)}
-  assert.equal(s.starBank.balance, task.reward + 15 + 2)
+  assert.equal(s.starBank.balance, task.reward + 10 + 2)
   assert.equal(s.starBank.ledger.length, 3)
 
   const restored = reload(s)
   assert.deepEqual(restored.starBank, s.starBank)
-  assert.equal(restored.starBank.balance, task.reward + 15 + 2)
+  assert.equal(restored.starBank.balance, task.reward + 10 + 2)
   assert.equal(restored.starBank.daily.tasks[0].done, true)
   assert.equal(restored.starBank.ledger.length, 3)
-  // 星光银行不改金币、经验、答题统计。
+  // 星光时间银行不改金币、经验、答题统计。
   assert.deepEqual({coins: restored.coins, xp: restored.xp, total: restored.total, xpDay: restored.xpDay}, before)
 
   for (const [reason, corrupt] of [
@@ -1404,13 +1404,13 @@ test('Star Bank progress round-trips through validate, stays independent from co
     ['invalid daily date', sb => { sb.daily.date = '2026-2-30' }],
     ['tampered ledger balance', sb => { sb.ledger[0].balanceAfter += 1 }],
     ['fewer than 3 enabled tasks', sb => { for (const item of sb.config.tasks.slice(2)) item.enabled = false }],
-    ['missing achievement record', sb => { delete sb.achievements.challenge_ladder }],
+    ['missing achievement record', sb => { delete sb.achievements.ach_2 }],
     ['daily done without a time', sb => { sb.daily.tasks[0].doneAt = null }]
   ]) {
     const bad = structuredClone(s)
     corrupt(bad.starBank)
-    assert.throws(() => validate(bad), /星光银行记录不完整/, reason)
-    assert.throws(() => reload(bad), /星光银行记录不完整/, reason)
+    assert.throws(() => validate(bad), /星光时间银行记录不完整/, reason)
+    assert.throws(() => reload(bad), /星光时间银行记录不完整/, reason)
   }
 })
 
