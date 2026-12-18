@@ -1,6 +1,7 @@
 import {i,ib,button} from './views.js'
 import {places,region,treeSites} from './journey.js'
 import {remainingHarvest,playerRank,today,canGoOut} from './game.js'
+import {starBankDoor} from './terrain.js'
 
 export function atlas(s,night=false){
   const markers=Object.entries(places).map(([k,p])=>{
@@ -69,10 +70,11 @@ export function alignLand(host,pos,s,walking,night=false){
   host.hidden=walking
 }
 
-// Only the visible door frames accept entry. Their centres are local to
-// the rotated storefronts. Both the hit area and cue follow camera zoom.
+// Only the visible door frames accept entry. Their centres follow the
+// rotated storefronts; the bank entry is the -15° front wall, so its door
+// rect is projected along the same yaw (width shrinks by cos(15°) on screen).
 const doors=[[-4.56,-3.08,.19,1.16,1.39,1.44,1.90],[4.73,-3.03,-.18,1.21,1.436,1.58,1.99],
-  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86],[21.0,.9,0,1.22,1.58,1.62,2.24]]
+  [-12.4,-20.25,.092,1.17,1.74,1.69,1.86],[starBankDoor.x,starBankDoor.z,starBankDoor.yaw,starBankDoor.y,starBankDoor.depth,starBankDoor.w,starBankDoor.h]]
 export function alignDoors(nodes,project,destination){
   const scale=project(1,0,0)[0]-project(0,0,0)[0]
   for(const [j,[x,z,angle,y,depth,w,h]] of doors.entries()){

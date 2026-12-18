@@ -4,6 +4,7 @@
 > 方案状态：已确认（2026-12-17）
 > 美术与选址：已确认（2026-12-18）
 > 实施状态：已实现（2026-12-18，`star-bank` 分支，未合并）；自动化测试通过，浏览器手动验收与真机验收见 `docs/08`，实施备注见第 7 节
+> 2026-12-18 视觉修订：见 `docs/requirements/REQ-20261218-star-bank-visual-revision.md`；东岸由叠加台地改为真实岬角、建筑尺寸/屋顶/室内以新 REQ 为准。
 > 风险等级：L3（新增子系统、计时与家长控制、首次新手引导、3D 室内场景、主存档格式变化）
 > 适用范围：`main` 网页版；功能稳定后同步到 `harmony-pad` 并构建 HAP 做真机验收
 > 关联文档：`docs/09-需求与变更模板.md`、`docs/11-AI协作规范.md`、`docs/03-视觉风格约束.md`、`docs/04-数值文档.md`、`docs/06-数据与存档结构.md`、`docs/08-测试与验收.md`
@@ -388,4 +389,5 @@ s.starBank = {
 - **地点与动作**：`journey.js#places.bank`（`land: [20.55, 3.12]`、`icon: 'bank'`、地图点 `[22.3, 5.1, 0.6]`）；`region` 在星光台地（`onPad`）返回 `'bank'`；新增 `door:bank`（主岛门/区域按钮）、`go:bank`（地图）、`starBank:owl|tasks|achievements`、`outside`；银行为 `room='bank'` 的第四个室内房间；`closedForNight('bank')` 为空（夜间正常开放）。台地 `starPad = {x:21.8,z:.6,w:9.0,d:6.6,r:1.6}`、银行 `starBank = {x:21.0,z:.9,w:4.2,d:3.0,front:2.4}`、`starPadTop = .02`；短径 `starPath` 从东环路 `(11.95, 2.85)` 到前院 `(20.2, 2.86)`。按 `test/journey.test.js` 口径，当前实际净距约：菜园 4.36、东环路 2.99、前院纵深 1.50、东侧岸线 3.2（测试断言菜园 ≥3.6、东环路 2.85–3.35、前院 1.50、岸线 3.2）。
 - **图标/动效/声音**：`icons.js` 新增 `bank`、`owl` 图标与 `starry` 调色板（`a79cf0/6d64cd/403a8a`）；`sound.js#play` 新增 `starEarn`（三音上行）与 `owl`（两段合成轻“咕咕”）；无新音乐场景（`setMusicScene('bank')` 因未注册被忽略，银行内沿用主岛音乐）。星光入账使用既有 `burst('star', 8/10)` 粒子（`#sparkles` 的 `burst` 动画）与 `starEarn`；`prefers-reduced-motion` 全局降级并在各新 CSS 中补充。
 - **主岛入口**：`views.js#hud` 的 `.controls` 中新增星形圆按钮 + `n/3` 角标，`aria-label="今日星光任务，已完成 n / 3"`，不是文字按钮；没有常驻任务条。
-- **测试**：`npm test` 当前 **488 项全部通过、34 个测试文件**（以实际 `npm test` 为准）。新增 `test/starBank.test.js`、`test/starBankScene.test.js`、`test/starBankSettings.test.js`、`test/starBankView.test.js`、`test/starBankHud.test.js`，并扩充 `test/playLimit.test.js`、`test/game.test.js`、`test/journey.test.js`、`test/indoorWalk.test.js`。浏览器手动验收与 HarmonyOS 真机验收按 `docs/08` 清单执行（本文档同步只核对源码与 `npm test`，未代替验收人勾选）。
+- **测试**：初版实现时 `npm test` 为 **488 项通过、34 个测试文件**；2026-12-18 视觉修订后为 **495 项通过、35 个测试文件**（新增 `test/starBankInteriorRevision.test.js`，以实际 `npm test` 为准；见 `REQ-20261218-star-bank-visual-revision.md` §6）。初版新增 `test/starBank.test.js`、`test/starBankScene.test.js`、`test/starBankSettings.test.js`、`test/starBankView.test.js`、`test/starBankHud.test.js`，并扩充 `test/playLimit.test.js`、`test/game.test.js`、`test/journey.test.js`、`test/indoorWalk.test.js`。浏览器手动验收与 HarmonyOS 真机验收按 `docs/08` 清单执行（本文档同步只核对源码与 `npm test`，未代替验收人勾选）。
+- **2026-12-18 视觉修订（后续；覆盖上文第一版的旧视觉/旧台地描述）**：见 `docs/requirements/REQ-20261218-star-bank-visual-revision.md`。东岸由叠加台地/短径改为真实岬角海岸；建筑改为弧形山墙双坡瓦顶、主体 4.8×2.9（外沿 5.1×3.2）、左转 15°；落点 `[20.34, 3.36]`、门面由 `starBankDoor` 投影；室内右侧圆拱窗 + 两侧各 4 枚奖章、淡蓝/奶白竖条纹、任务看板移柜台左端、`bankLighting`/`interiorLighting`；猫头鹰重做（奶油色眼周 `0xffe6bd`、贴合上睑/睫毛弧、羽毛簇耳羽）。规则/数据/计时/交互不变，旧 `starPad/onPad/starPadTop/islandLawnMap` 等导出已删除。最新全量 **495 项 / 35 个测试文件**（以实际 `npm test` 为准）；具体以新 REQ 与 `03/05/08` 为准。

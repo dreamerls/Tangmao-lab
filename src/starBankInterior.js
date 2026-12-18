@@ -11,11 +11,48 @@ export const bankSpots={
   girl:[.15,3.5],
   pet:[-1.55,3.42],
   owl:[1.25,-.42],
-  tasks:[-4.95,-2.75],
-  achievements:[4.95,-2.75],
+  tasks:[-1.68,-.2],
+  achievements:[4.82,-4.35],
   piggy:[1.25,-4.18],
   left:[-3.3,-1.2],
   right:[4.4,-1.2]
+}
+
+// Layout shared by the built geometry and the revision tests. The right rear
+// achievement board became an arched outdoor window flanked by four spare
+// medals on each side; the task board moved to the left end of the curved
+// counter and now faces the entrance.
+export const bankLayout={
+  wall:{back:-4.64, side:6.56, top:4.7, wainscotTop:1.16},
+  window:{x:4.82,bottom:1.52,spring:3.0,halfWidth:.54,outerHalfWidth:.74,top:3.74,z:-4.46},
+  medals:{radius:.185,leftX:3.62,rightX:6.02,leftY:[3.52,2.98,2.44,1.9],rightY:[3.36,2.82,2.28,1.74]},
+  stripes:{paleBlue:0xd8eef9,milk:0xfffaf0,width:.5,bottom:1.16,top:4.66,backCount:26,sideCount:17},
+  wallStars:[[-5.72,4.3,.115],[-4.55,3.32,.085],[-2.9,4.24,.09],[-1.48,2.6,.07],[-5.0,2.24,.06],[3.28,4.32,.09],[5.9,4.32,.1],[3.24,2.12,.06]],
+  wallDots:[[-5.2,3.78],[-3.55,2.52],[-1.95,4.05],[3.02,3.42],[6.15,3.58]],
+  // The little board beside the counter only ever carries these three
+  // non-verbal marks; real task names live in the dialog opened by its hotspot.
+  tasks:{x:-1.68,z:-.2,rotY:.3,width:1.3,top:1.69,placeholders:['checkbox','dash','dot']},
+  counter:{x:1.25,z:-1.35},
+  owl:{x:1.25,y:.03,z:-.42,scale:.93}
+}
+
+// Bank-only lighting overrides applied in home.js. The room gets a brighter
+// daytime sun/hemi/rim mix and a pale sky backdrop; the night keeps the warm
+// pendant lamp, a cooler window and a darker indigo backdrop for depth. No
+// extra shadow-casting light is added.
+export const bankLighting={
+  day:{sun:2.8,sunColor:0xfff6e4,hemi:2,hemiSky:0xf0fbff,hemiGround:0xffe8cc,rim:1.04,rimColor:0xd6f0ff,lamp:.42,background:0xe6f3fb},
+  night:{sun:.74,sunColor:0xb8d1ff,hemi:.92,hemiSky:0x879ffb,hemiGround:0xffcfa8,rim:.78,rimColor:0x9eb7ff,lamp:8.4,background:0x3d4372}
+}
+
+// Hotspot boxes for bankView(). Kept apart from bankSpots so the floor walk
+// data stays [x,z] pairs. The task box is small and hugs the little board by
+// the counter; the achievement box covers the arched window and its medals.
+export const bankHotspots={
+  // x is the overlay anchor (label centre); each box still covers its spot
+  owl:{x:1.62,y:1.72,w:2.56,h:2.5},
+  tasks:{x:-1.9,y:1.1,w:2,h:1.9},
+  achievements:{x:4.82,y:2.6,w:3,h:2.12}
 }
 
 // The three touch targets required by the banking UI. It is plain HTML reused
@@ -30,10 +67,15 @@ export function bankView(){
   const spot=(act,ico,label,aria,x,y,z,w,h)=>'<div class="at-home" '+anchor(x,y,z,w,h)+'>'+
     button(act,'<span>'+icon(ico)+label+'</span>','furniture',aria)+'</div>'
   const big=(act,id,title)=>button(act,icon(id)+'<span>'+title+'</span>','big small','出门')
-  return '<div class="home-world">'+
-    spot('starBank:owl','owl','猫头鹰管理员','和猫头鹰管理员办理星光银行',bankSpots.owl[0],1.72,bankSpots.owl[1],2.05,2.5)+
-    spot('starBank:tasks','star','今日任务','查看今日星光任务',bankSpots.tasks[0],2.05,bankSpots.tasks[1],2.4,2.4)+
-    spot('starBank:achievements','star','星光成就墙','查看星光成就',bankSpots.achievements[0],2.05,bankSpots.achievements[1],2.5,2.4)+
+  const o=bankHotspots.owl,t=bankHotspots.tasks,a=bankHotspots.achievements
+  // On narrow phones the three labels have to share a much smaller room: the
+  // bank tags drop a notch in font/padding so "今日任务" and "猫头鹰管理员"
+  // stay clear of each other without moving the actual hotspots.
+  return '<style>@media(max-width:640px){.bank-world .at-home .furniture span{font-size:10px;padding:.04em .3em .07em;gap:.12em}.bank-world .at-home .furniture .icon{width:1.15em;height:1.15em}}</style>'+
+    '<div class="home-world bank-world">'+
+    spot('starBank:owl','owl','猫头鹰管理员','和猫头鹰管理员办理星光银行',o.x,o.y,bankSpots.owl[1],o.w,o.h)+
+    spot('starBank:tasks','star','今日任务','查看今日星光任务',t.x,t.y,bankSpots.tasks[1],t.w,t.h)+
+    spot('starBank:achievements','star','星光成就墙','查看星光成就',a.x,a.y,bankSpots.achievements[1],a.w,a.h)+
     '</div>'+
     '<div class="home-sign">'+icon('bank')+'<b>星光银行</b></div>'+
     '<div class="home-exit">'+big('outside','outside','出门')+'</div>'
@@ -86,6 +128,50 @@ function arcSlab(parent,color,shape,h,y,bevel=.04){
   return m
 }
 
+// Rounded arch standing in the x/y plane: flat jambs from `bottom` up to
+// `spring`, then a semicircle of radius `halfWidth` around (cx, spring).
+function archPath(cx,halfWidth,bottom,spring){
+  const s=new T.Shape()
+  s.moveTo(cx-halfWidth,bottom)
+  s.lineTo(cx-halfWidth,spring)
+  s.absarc(cx,spring,halfWidth,PI,0,true)
+  s.lineTo(cx+halfWidth,bottom)
+  s.closePath()
+  return s
+}
+// A frame ring for the arched window: outer arch minus a smaller arch hole.
+function archRingPath(cx,outerW,innerW,bottom,spring){
+  const s=archPath(cx,outerW,bottom,spring)
+  const h=new T.Path()
+  h.moveTo(cx-innerW,bottom)
+  h.lineTo(cx-innerW,spring)
+  h.absarc(cx,spring,innerW,PI,0,true)
+  h.lineTo(cx+innerW,bottom)
+  h.closePath()
+  s.holes.push(h)
+  return s
+}
+function archFrame(parent,color,cx,outerW,innerW,bottom,spring,z,depth){
+  const geo=new T.ExtrudeGeometry(archRingPath(cx,outerW,innerW,bottom,spring),{depth,bevelEnabled:true,bevelSize:.018,bevelThickness:.016,bevelSegments:2,curveSegments:14})
+  return mesh(parent,geo,color,0,0,z)
+}
+
+// A soft radial falloff for the daylight pool on the floor. Guarded so the
+// interior still builds headlessly in Node (no document) — the pool then
+// simply relies on its flat opacity.
+let glowTex
+function softGlowTexture(){
+  if(glowTex!==undefined)return glowTex
+  if(typeof document==='undefined'){glowTex=null;return null}
+  const c=document.createElement('canvas');c.width=c.height=128
+  const x=c.getContext('2d')
+  const g=x.createRadialGradient(64,64,3,64,64,64)
+  g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.48,'rgba(255,255,255,.58)');g.addColorStop(1,'rgba(255,255,255,0)')
+  x.fillStyle=g;x.fillRect(0,0,128,128)
+  glowTex=new T.CanvasTexture(c)
+  return glowTex
+}
+
 let zTex
 function sleepTexture(){
   if(zTex)return zTex
@@ -98,9 +184,30 @@ function sleepTexture(){
   return zTex
 }
 
+// A soft feather silhouette with a rounded point, extruded a little so it
+// still catches the room light. Used for the owl's short swept-back ear tufts.
+function featherMesh(parent,color,len,w,depth=.05){
+  const s=new T.Shape()
+  s.moveTo(0,0)
+  s.bezierCurveTo(-w*.56,len*.15,-w*.64,len*.58,-w*.34,len*.85)
+  s.quadraticCurveTo(-w*.16,len*1.01,0,len)
+  s.quadraticCurveTo(w*.16,len*1.01,w*.34,len*.85)
+  s.bezierCurveTo(w*.64,len*.58,w*.56,len*.15,0,0)
+  const geo=new T.ExtrudeGeometry(s,{depth,bevelEnabled:true,bevelSize:.016,bevelThickness:.012,bevelSegments:1,curveSegments:5})
+  geo.translate(0,0,-depth/2)
+  return mesh(parent,geo,color,0,0,0)
+}
+
 // One procedural white owl, reused at full size behind the counter and (scaled
 // down) peeking through the owl window. Geometry and materials are created
 // once; the per-frame update only moves existing parts / changes colours.
+//
+// The eyes are deliberately mounted proud of the face at z = .645 (head
+// local), so the whole iris + highlight stack sits in front of the face mask
+// instead of being half-buried in it. Each eye has a socket-sized upper lid
+// (0xfff6e2) that slides down over the eye for dozing and blinking plus a
+// lower lash arc for the closed-eye smile. The ear tufts are small clusters of
+// rounded feathers swept up and back, not cones.
 export function buildOwl({zzz=false}={}){
   const root=group()
   // feet and tail: mostly hidden, but they keep the silhouette grounded
@@ -136,40 +243,76 @@ export function buildOwl({zzz=false}={}){
 
   const head=group(torso,0,.87,.06)
   ball(head,0xfffcf5,0,0,0,.74,.64,.62,22)
-  // soft face mask and forehead tufts
-  ball(head,0xfff5df,0,-.02,.36,.56,.48,.26,16)
-  for(const [x,y,w] of [[-.14,.46,.105],[.03,.51,.12],[.19,.46,.10]])ball(head,0xfff5df,x,y,.22,w,w*1.1,.12,10)
-  // ear tufts
+  // soft face mask: flatter than before so the eye fronts can sit on top of it
+  const faceMask=ball(head,0xfff2da,0,-.02,.44,.565,.49,.225,18)
+  // soft cheek fluff and forehead tufts
+  for(const s of [-1,1])ball(head,0xfff6e3,s*.40,-.23,.37,.17,.125,.075,12)
+  for(const [x,y,w] of [[-.14,.47,.10],[.03,.52,.115],[.19,.46,.095]])ball(head,0xfff5e0,x,y,.24,w,w*1.05,.11,10)
+
+  // ear tufts: short pointed-round feather clusters, swept outward and back
+  const earTufts=[]
   for(const s of [-1,1]){
-    const tuft=group(head,s*.48,.44,.01)
-    tuft.rotation.z=-s*.42
-    ball(tuft,0xfff3d8,0,.16,0,.18,.30,.17,12)
-    ball(tuft,0xffe4b6,0,.37,-.01,.10,.18,.10,10)
+    const tuft=group(head,s*.47,.47,.01)
+    tuft.name=s<0?'owl-ear-L':'owl-ear-R'
+    tuft.rotation.z=-s*.36
+    tuft.rotation.x=-.4
+    const add=(len,w,color,x,y,z,rz,rx,ry)=>{
+      const f=featherMesh(tuft,color,len,w,.055)
+      f.position.set(x,y,z)
+      f.rotation.set(rx,ry,rz)
+      f.name='owl-ear-feather'
+      return f
+    }
+    add(.29,.15,0xffedc9,s*.055,-.035,-.055,-s*.17,.05,s*.34)
+    add(.37,.15,0xfff7e4,0,0,-.015,-s*.05,.02,0)
+    add(.27,.125,0xfffdf4,-s*.055,0,.045,s*.17,-.06,-s*.16)
+    add(.19,.095,0xffedc9,s*.10,.015,.02,s*.34,.06,s*.4)
+    ball(tuft,0xfff2d6,0,.025,0,.11,.10,.105,10)
+    earTufts.push(tuft)
   }
-  const eyelids=[]
-  const arcs=[]
+
+  const eyes=[],eyelids=[],arcs=[],rims=[],globes=[]
   for(const s of [-1,1]){
-    const eye=group(head,s*.29,.02,.49)
-    disc(eye,0x4a2b22,0,0,0,.262,.055,28)
-    disc(eye,0xffb42b,0,0,.025,.218,.045,28)
-    disc(eye,0xffd052,0,0,.043,.172,.028,24)
-    disc(eye,0x2a1815,0,0,.056,.122,.03,24)
-    ball(eye,0xffffff,-.075,.083,.075,.055,.061,.024,10)
-    ball(eye,0xffffff,.078,-.063,.072,.027,.031,.017,9)
-    const lid=ball(eye,0xfff6e2,0,0,.078,.262,.25,.036,18)
+    const eye=group(head,s*.29,.035,.645)
+    eye.name=s<0?'owl-eye-L':'owl-eye-R'
+    // The whole optical stack (socket rim, iris, pupil, highlights) lives in
+    // one group so it can tuck away behind the closed upper lid. The rim only
+    // tucks into the face at its back edge; the iris stack is entirely in
+    // front of the cheek surface at this point.
+    const globe=group(eye)
+    // A soft cream socket, not a dark circular frame: the open eye reads as a
+    // big amber owl eye rather than a pair of round spectacles.
+    const rim=disc(globe,0xffe6bd,0,0,0,.245,.07,28)
+    rim.name='owl-eye-rim-'+(s<0?'L':'R')
+    rims.push(rim)
+    disc(globe,0xffb42b,0,0,.036,.216,.04,28)
+    disc(globe,0xffd052,0,0,.055,.166,.028,24)
+    disc(globe,0x2a1815,0,0,.070,.114,.028,24)
+    ball(globe,0xffffff,-.074,.086,.093,.054,.06,.024,10)
+    ball(globe,0xffffff,.078,-.06,.089,.027,.031,.017,9)
+    // socket-fitted upper lid: at rest it tucks above the eye; closing slides
+    // it down over the iris and covers the socket rim so a dozing owl reads
+    // as a soft closed lid with a lash arc, never as a pair of spectacles.
+    const lid=ball(eye,0xfff6e2,0,.23,.11,.25,.252,.066,20)
+    lid.name='owl-lid-'+(s<0?'L':'R')
+    lid.userData.baseY=.252
     lid.visible=false
-    const arc=mesh(eye,new T.TorusGeometry(.115,.023,6,14,PI),0x6b3a27,0,.02,.12)
+    // closed-eye lash arc across the lower lid (the sleepy smile)
+    const arc=mesh(eye,new T.TorusGeometry(.2,.022,6,18,PI),0x6b3a27,0,.105,.168)
     arc.rotation.z=PI;arc.visible=false
-    eyelids.push(lid);arcs.push(arc)
+    arc.name='owl-lash-'+(s<0?'L':'R')
+    eyes.push(eye);eyelids.push(lid);arcs.push(arc);globes.push(globe)
   }
   // honey beak, slightly pointing down
-  const beak=mesh(head,new T.ConeGeometry(.135,.24,8),0xf3a23c,0,-.11,.585)
+  const beak=mesh(head,new T.ConeGeometry(.145,.25,8),0xf3a23c,0,-.112,.60)
   beak.rotation.z=PI;beak.rotation.x=-.12
-  ball(head,0xffd37a,0,-.06,.61,.065,.05,.035,9)
+  ball(head,0xffd37a,0,-.062,.63,.065,.05,.035,9)
   // coral blush
-  for(const s of [-1,1])ball(head,0xffb19f,s*.58,-.20,.35,.145,.088,.06,12)
+  for(const s of [-1,1])ball(head,0xffb19f,s*.545,-.195,.445,.135,.082,.055,12)
   // tiny freckle dots on the cheeks
-  for(const s of [-1,1])for(const j of [-1,1])ball(head,0xff8e7e,s*(.50+.06*j),-.13+.05*j,.42,.022,.022,.018,7)
+  for(const s of [-1,1])for(const j of [-1,1])ball(head,0xff8e7e,s*(.475+.06*j),-.125+.05*j,.50,.021,.021,.018,7)
+
+  root.userData.owl={torso,head,faceMask,eyes,eyelids,arcs,rims,globes,earTufts,wings,beak}
 
   let zzzGroup=null,zzzMats=null
   if(zzz&&typeof document!=='undefined'){
@@ -183,27 +326,31 @@ export function buildOwl({zzz=false}={}){
     })
   }
 
-  const state={open:0,wokeUntil:-1,phase:.7,now:0}
+  const state={open:0,wokeUntil:-1,phase:.7,now:0,awake:false}
   function update(t,night,dt=.016){
     state.now=t
     const awake=!!night||t<state.wokeUntil
+    state.awake=awake
     // A sleepy owl blinks slowly; the awake one blinks every few seconds.
     const cycle=(t+.9)%(awake?4.6:5.8)
     let target=awake?1:0
-    if(awake&&cycle<.13)target=.05
-    if(!awake&&cycle<.09)target=.62
-    state.open+=(target-state.open)*Math.min(1,dt*(awake?11:5.5))
+    if(awake&&cycle<.15)target=0
+    if(!awake&&cycle<.1)target=.62
+    state.open+=(target-state.open)*Math.min(1,dt*(awake?15:6))
+    if(target===0&&state.open<.035)state.open=0
     const open=state.open
     const cover=Math.max(0,Math.min(1,1-open))
     for(const lid of eyelids){
       lid.visible=cover>.025
       if(lid.visible){
-        lid.scale.y=cover
-        lid.position.y=-.25+.25*cover
+        lid.scale.y=lid.userData.baseY*Math.max(.035,cover)
+        lid.position.y=.23*(1-cover)
       }
     }
     const sleeping=!awake||open<.5
-    for(const arc of arcs)arc.visible=sleeping&&cover>.45
+    for(const globe of globes)globe.visible=cover<.72
+    for(const rim of rims)rim.visible=cover<.72
+    for(const arc of arcs)arc.visible=sleeping&&cover>.72
     // gentle breathing while dozing, a small tilt when awake
     const breath=Math.sin(t*1.55+state.phase)
     const sleep=Math.max(0,1-open)
@@ -237,7 +384,7 @@ export function buildOwl({zzz=false}={}){
 
 // ---------------- the fourth indoor room ----------------
 export function buildStarBankInterior(scene){
-  const g=group(),rng=randomSequence(712),fixed=group()
+  const g=group(),rng=randomSequence(712)
   // honey plank floor with darker seams
   box(g,0xbb7a42,0,-.012,-.05,13.2,.04,9.0)
   const planks=[0xe8a45a,0xf0b267,0xe9a154,0xf4bc73,0xe39a50,0xedaa5c]
@@ -255,24 +402,42 @@ export function buildStarBankInterior(scene){
   }
   for(const z of [2.02,2.98])for(const s of [-1,1])ball(g,mint,.3+s*.33,.08,z,.045,.045,.018,8)
 
-  // walls, wainscot and beams
+  // ---- walls: pale blue / cream vertical stripes over honey wainscot ----
   box(g,cream,0,2.35,-4.64,13.1,4.7,.18,.06)
   for(const s of [-1,1])box(g,cream,s*6.56,2.35,-.15,.18,4.7,8.85,.06)
+  {
+    const S=bankLayout.stripes, cols=[S.paleBlue,S.milk]
+    for(let i=0;i<S.backCount;i++){
+      const x=-6.25+i*S.width
+      box(g,cols[i%2],x,S.bottom+(S.top-S.bottom)/2,-4.55,S.width,S.top-S.bottom,.02)
+    }
+    for(const s of [-1,1])for(let i=0;i<S.sideCount;i++){
+      const z=-4.25+i*S.width
+      box(g,cols[(i+(s>0?1:0))%2],s*6.46,S.bottom+(S.top-S.bottom)/2,z,.02,S.top-S.bottom,S.width)
+    }
+    // cream crown moulding closes the stripes off under the ceiling
+    box(g,0xffe6ae,0,4.6,-4.49,12.95,.18,.16,.04)
+    for(const s of [-1,1])box(g,0xffe6ae,s*6.43,4.6,-.15,.16,.18,8.8,.04)
+  }
   // honey wainscot on the back and side walls
   box(g,honeyWood,0,.58,-4.52,12.95,1.05,.09,.035)
   for(const s of [-1,1])box(g,honeyWood,s*6.44,.58,-.15,.09,1.05,8.6,.035)
   box(g,0xffdf9a,0,1.115,-4.50,13.0,.09,.12,.03)
   for(const s of [-1,1])box(g,0xffdf9a,s*6.42,1.115,-.15,.12,.09,8.65,.03)
   for(const y of [.16]){box(g,bark,0,y,-4.49,13.02,.18,.12,.03);for(const s of [-1,1])box(g,bark,s*6.41,y,-.15,.12,.18,8.65,.03)}
+  // wainscot battens
+  for(let x=-5.4;x<=5.45;x+=1.35)box(g,0xd9974a,x,.59,-4.462,.055,.84,.045,.02)
   // corner and bay beams
   for(const s of [-1,1])for(const z of [-4.55,4.32])box(g,honeyWood,s*6.48,2.35,z,.17,4.62,.17,.04)
   for(const s of [-1,1])box(g,honeyWood,s*6.48,2.35,-.12,.16,4.62,.15,.04)
-  for(const x of [-3.35,3.35])box(g,honeyWood,x,3.7,-4.52,.14,1.9,.09,.03)
-  // little gold stars scattered high on the cream wall
-  for(const [x,y,s] of [[-4.25,3.55,.13],[-5.55,4.2,.09],[-2.6,4.25,.08],[3.1,4.28,.09],[5.5,4.15,.11],[-5.35,2.35,.075],[5.3,2.4,.075]]){
-    starMesh(g,gold,x,y,-4.52,s,.03,0).rotation.x=-PI/2
+  for(const x of [-3.35,3.35])box(g,0xf0b06a,x,3.72,-4.5,.13,1.72,.08,.03)
+  // a small constellation of gold stars scattered on the striped wall
+  for(const [x,y,s] of bankLayout.wallStars){
+    starMesh(g,gold,x,y,-4.52,s,.026,0).rotation.x=-PI/2
   }
-  for(const [x,y] of [[-5.9,3.3],[-4.8,4.1],[4.1,3.95],[5.6,3.1]])ball(g,0xffd35c,x,y,-4.51,.045,.045,.025,8)
+  for(const [x,y] of bankLayout.wallDots){
+    ball(g,0xffe08a,x,y,-4.52,.04,.04,.024,8)
+  }
 
   // ---- back wall honey shelf with star savings jars ----
   {
@@ -292,54 +457,122 @@ export function buildStarBankInterior(scene){
     for(let i=0;i<3;i++)disc(s,0xffd45a,.42+i*.16,3.075,.40,.06,.025,14).rotation.x=PI/2
   }
 
-  // ---- left: task notice board on wooden posts ----
+  // ---- right rear: round-arch window with sparse achievement medals ----
+  const W=bankLayout.window
   {
-    const b=group(g,bankSpots.tasks[0],0,bankSpots.tasks[1])
-    b.rotation.y=.5
-    for(const sd of [-1,1]){box(b,wood,sd*1.08,1.55,0,.14,3.1,.16,.04);ball(b,goldLight,sd*1.08,3.17,.02,.1,.1,.09,10)}
-    box(b,0xb96d3b,0,2.06,.02,2.4,2.05,.15,.07)
-    box(b,0xffe2a1,0,2.06,.105,2.2,1.84,.08,.05)
-    box(b,0xd18e48,0,1.10,.14,2.36,.13,.19,.045)
-    starMesh(b,gold,0,3.04,.02,.24,.07)
-    // pinned paper cards, each with drawn "lines" instead of 3D text
-    const papers=[[-.55,2.43,.11,.86,1.0,-.05],[.58,2.47,.11,.84,.94,.06],[-.04,1.66,.13,.94,.74,.015]]
-    for(const [x,y,z,w,h,rot] of papers){
-      const p=group(b,x,y,z);p.rotation.z=rot
-      box(p,0xfffdf4,0,0,0,w,h,.028,.025)
-      box(p,0x8b5a35,0,h*.28,0,w*.42,.055,.026,.012)
-      for(let j=0;j<3;j++)box(p,0xc49a68,-w*.05,-h*.12-j*.15,0,w*.52,.028,.02,.008)
-      if(x<0)ball(p,0xff7a66,-w*.34,h*.38,.03,.04,.04,.03,8)
-      else starMesh(p,gold,-w*.34,h*.38,.03,.075,.02)
+    // layered arch frame: cream plaster outside, honey timber, gold trim
+    archFrame(g,cream,W.x,W.outerHalfWidth,.645,1.42,W.spring,-4.535,.09)
+    archFrame(g,honeyWood,W.x,.66,.588,1.46,W.spring,-4.50,.13)
+    archFrame(g,goldLight,W.x,.6,.54,1.5,W.spring,-4.46,.125)
+    // chunky sill and little brackets
+    box(g,honeyWood,W.x,1.455,-4.36,1.84,.11,.36,.045)
+    box(g,0xffe3a2,W.x,1.51,-4.32,1.72,.05,.34,.025)
+    for(const sd of [-1,1])box(g,honeyDeep,W.x+sd*.68,1.33,-4.37,.11,.19,.2,.03)
+    // little star crest above the arch
+    starMesh(g,gold,W.x,3.98,-4.43,.115,.035)
+    for(const sd of [-1,1])ball(g,goldLight,W.x+sd*.24,3.9,-4.44,.04,.04,.03,8)
+
+    // landscape inside the pane: rolling mint hills, puffy cloud, sun by day
+    const hillShape=new T.Shape()
+    const hl=W.x-W.halfWidth-.01,hr=W.x+W.halfWidth+.01
+    hillShape.moveTo(hl,W.bottom)
+    hillShape.lineTo(hl,1.72)
+    hillShape.quadraticCurveTo(W.x-.38,2.02,W.x-.12,1.8)
+    hillShape.quadraticCurveTo(W.x+.1,2.08,W.x+.32,1.82)
+    hillShape.quadraticCurveTo(W.x+.45,1.72,hr,1.76)
+    hillShape.lineTo(hr,W.bottom);hillShape.closePath()
+    mesh(g,new T.ShapeGeometry(hillShape,14),0xa9dfc6,0,0,-4.505)
+    const hillFar=new T.Shape()
+    hillFar.moveTo(hl,W.bottom);hillFar.lineTo(hl,1.86)
+    hillFar.quadraticCurveTo(W.x-.3,2.14,W.x-.02,1.92)
+    hillFar.quadraticCurveTo(W.x+.24,2.14,W.x+.42,1.88)
+    hillFar.lineTo(hr,1.84);hillFar.lineTo(hr,W.bottom);hillFar.closePath()
+    mesh(g,new T.ShapeGeometry(hillFar,14),0x8fd3ba,0,0,-4.51)
+    // clouds
+    for(const [cx,cy,k] of [[W.x-.2,2.74,1],[W.x+.2,2.38,.72],[W.x-.16,2.3,.6]]){
+      const cl=group(g,cx,cy,-4.49)
+      ball(cl,0xfffdf4,-.13,0,0,.15*k,.085*k,.035,12)
+      ball(cl,0xffffff,0,.035,0,.17*k,.11*k,.04,12)
+      ball(cl,0xfffdf4,.14,0,0,.13*k,.08*k,.035,12)
     }
-    for(const [x,y] of [[-.92,1.2],[.94,1.2]])ball(b,0xfff2bd,x,y,.16,.06,.06,.04,8)
+    // mullions: centre upright, transom at the spring line, two fan ribs
+    box(g,honeyWood,W.x,2.5,-4.4,.055,1.96,.075,.02)
+    box(g,honeyWood,W.x,W.spring,-4.4,1.06,.055,.075,.02)
+    stick(g,honeyWood,[W.x,W.spring,-4.4],[W.x+.382,W.spring+.382,-4.4],.024,.024,6)
+    stick(g,honeyWood,[W.x,W.spring,-4.4],[W.x-.382,W.spring+.382,-4.4],.024,.024,6)
+
+    // four spare medals hung on each side of the window (no full-wall grid)
+    const M=bankLayout.medals
+    const palettes=[[0xffc52f,0xffe07a],[0xe9e4c8,0xfff8dd],[0xffb38c,0xffd2b4]]
+    const ribbons=[teal,coral,pine]
+    for(const side of [-1,1]){
+      const x=side<0?M.leftX:M.rightX
+      const ys=side<0?M.leftY:M.rightY
+      ys.forEach((y,i)=>{
+        const [base,light]=palettes[(i+(side<0?0:1))%3]
+        const rib=ribbons[(i+(side<0?0:1))%3]
+        // pin + twin ribbon tails from which the medal hangs
+        ball(g,goldLight,x,y+.33,-4.5,.035,.035,.035,8)
+        for(const sd of [-1,1])box(g,rib,x+sd*.045,y+.215,-4.5,.075,.2,.035,.02).rotation.z=sd*.18
+        disc(g,base,x,y,-4.485,M.radius,.06,22)
+        ring(g,light,x,y,-4.44,M.radius,.032,22)
+        starMesh(g,earnedColor(i,side),x,y,-4.405,.095,.026)
+        for(const sd of [-1,1])ball(g,light,x+sd*.245,y+.025,-4.45,.034,.034,.026,7)
+      })
+    }
   }
 
-  // ---- right: achievement medal wall ----
+  // ---- left of the curved counter: small task board, facing the entrance ----
+  const TB=bankLayout.tasks
   {
-    const a=group(g,bankSpots.achievements[0],0,bankSpots.achievements[1])
-    a.rotation.y=-.5
-    box(a,0xb96d3b,0,2.06,.02,2.5,2.55,.15,.07)
-    box(a,mint,0,2.06,.105,2.3,2.34,.09,.05)
-    box(a,cream,0,2.06,.16,2.1,2.14,.045,.04)
-    // little crown of stars at the top
-    for(const x of [-.4,0,.4])starMesh(a,gold,x,3.02,.08,.15,.04)
-    const colors=[[0xffc52f,0xffe07a],[0xe9e4c8,0xfff8dd],[0xffb38c,0xffd2b4]]
-    for(let r=0;r<3;r++)for(let c=0;c<3;c++){
-      const x=(c-1)*.62,y=2.58-r*.59,z=.19
-      const earned=!(r===2&&c===2)
-      const [base,light]=earned?colors[(r+c)%3]:[0xe8d8bc,0xfff2d6]
-      // ribbon tails
-      for(const sd of [-1,1])box(a,earned?(r+c)%2?coral:teal:0xd8c9af,x+sd*.07,y-.23,z,.11,.24,.025,.018).rotation.z=sd*.25
-      disc(a,base,x,y,z,.205,.06,22)
-      ring(a,light,x,y,z+.04,.205,.032,22)
-      starMesh(a,earned?0xfff5c2:0xf5e8cd,x,y,z+.075,.105,.026)
-      for(const sd of [-1,1])ball(a,light,x+sd*.265,y+.03,z+.01,.035,.035,.028,7)
+    const b=group(g,TB.x,0,TB.z)
+    b.rotation.y=TB.rotY
+    b.rotation.x=-.045
+    b.scale.setScalar(1.12)
+    // short feet + two honey posts
+    for(const sd of [-1,1]){
+      box(b,bark,sd*.42,.045,.02,.15,.09,.34,.035)
+      box(b,wood,sd*.42,.32,0,.085,.58,.085,.028)
+      ball(b,goldLight,sd*.42,.64,.01,.055,.055,.045,9)
     }
-    for(const [x,y] of [[-1.02,3.03],[1.02,3.03]])starMesh(a,goldLight,x,y,.12,.11,.035)
+    // frame and paper face
+    box(b,wood,0,.98,0,1.16,1.0,.10,.055)
+    box(b,0xffe0a0,0,.98,.055,1.06,.9,.055,.045)
+    box(b,cream,0,.98,.09,1.0,.84,.035,.028)
+    // mint header strip with a tiny gold star (no lettering anywhere)
+    box(b,pine,0,1.28,.11,.86,.125,.04,.025)
+    starMesh(b,gold,-.32,1.28,.138,.065,.022)
+    for(const dx of [.16,.24,.32])ball(b,0xfff4cf,dx,1.28,.14,.024,.024,.018,7)
+    // little ledge and top star
+    box(b,honeyDeep,0,.505,.075,1.1,.06,.18,.025)
+    starMesh(b,gold,0,1.505,.03,.1,.035)
+    for(const sd of [-1,1])ball(b,goldLight,sd*.42,1.49,.02,.04,.04,.035,8)
+
+    // two pinned paper cards, filled only with checkbox / dash / dot placeholders
+    const cards=[[-.235,.875,-.04,0xfffdf5],[.235,.885,.035,0xfff8e8]]
+    for(const [cx,cy,rot,paper] of cards){
+      const p=group(b,cx,cy,.115)
+      p.rotation.z=rot
+      box(p,paper,0,0,0,.42,.56,.028,.028)
+      // pins
+      for(const sd of [-1,1])ball(p,goldLight,sd*.15,.23,.022,.032,.032,.025,8)
+      const checkbox=(x,y)=>{
+        box(p,0x3f9e90,x,y,.022,.09,.09,.018,.02)
+        box(p,0xfffdf7,x,y,.032,.058,.058,.012,.014)
+      }
+      const dash=(x,y,w)=>box(p,0xb9a384,x,y,.022,w,.032,.012,.014)
+      const dot=(x,y)=>ball(p,0xd7a05b,x,y,.024,.03,.03,.018,8)
+      checkbox(-.125,.155);dash(.055,.155,.15)
+      dot(-.125,.015);dash(.055,.015,.19)
+      checkbox(-.125,-.125);dash(.055,-.125,.105)
+      dot(-.125,-.235);dash(.055,-.235,.16)
+      // one tiny decorative sticker, still only a dot / star shape
+      if(cx>0)starMesh(p,gold,.155,-.215,.026,.05,.016)
+    }
   }
 
   // ---- curved honey counter with mint top ----
-  const C={x:1.25,z:-1.35}
+  const C=bankLayout.counter
   arcSlab(g,wood,arcShape(C.x,C.z,1.98,2.64,-.95,.95),.07,.085,.02)
   arcSlab(g,0xd9974a,arcShape(C.x,C.z,2.0,2.58,-.95,.95),.78,.84,.05)
   arcSlab(g,0xffcd73,arcShape(C.x,C.z,2.54,2.68,-.95,.95),.08,.92,.02)
@@ -395,20 +628,117 @@ export function buildStarBankInterior(scene){
 
   // owl behind the counter, facing the door
   const owl=buildOwl({zzz:true})
-  owl.group.position.set(1.25,.03,-.42)
-  owl.group.scale.setScalar(.93)
+  owl.group.position.set(bankLayout.owl.x,bankLayout.owl.y,bankLayout.owl.z)
+  owl.group.scale.setScalar(bankLayout.owl.scale)
   const room=batch(g)
   room.name='star-bank'
+  room.userData.bankLayout=bankLayout
   scene.add(room,owl.group)
 
-  let last=0,woke=0
+  // ---- dynamic window sky, glass, night sky and floor light spill ----
+  let last=0,darkNow=0,applyDark=()=>{}
+  const skyGeo=new T.ShapeGeometry(archPath(W.x,W.halfWidth,W.bottom,W.spring),18)
+  {
+    const pos=skyGeo.attributes.position
+    const t=new Float32Array(pos.count)
+    for(let i=0;i<pos.count;i++)t[i]=Math.max(0,Math.min(1,(pos.getY(i)-W.bottom)/(W.top-W.bottom)))
+    const dayTop=new T.Color(0x7fcdf6),dayBottom=new T.Color(0xf2fcff)
+    const nightTop=new T.Color(0x1c2352),nightBottom=new T.Color(0x5a5b9c)
+    const day=new Float32Array(pos.count*3),night=new Float32Array(pos.count*3)
+    const c=new T.Color()
+    for(let i=0;i<pos.count;i++){
+      c.copy(dayBottom).lerp(dayTop,t[i]);day[i*3]=c.r;day[i*3+1]=c.g;day[i*3+2]=c.b
+      c.copy(nightBottom).lerp(nightTop,t[i]);night[i*3]=c.r;night[i*3+1]=c.g;night[i*3+2]=c.b
+    }
+    const colors=new Float32Array(pos.count*3)
+    skyGeo.setAttribute('color',new T.BufferAttribute(colors,3))
+    const sky=new T.Mesh(skyGeo,new T.MeshBasicMaterial({vertexColors:true,fog:false}))
+    sky.position.z=-4.53
+    sky.name='star-bank-sky'
+    sky.userData.day=day
+    sky.userData.night=night
+    sky.userData.tint=t
+    sky.userData.dark=0
+    // the glass is an almost-transparent veil in front of the pane
+    const glass=new T.Mesh(skyGeo,new T.MeshBasicMaterial({color:0xe2f7ff,transparent:true,opacity:.16,depthWrite:false,fog:false}))
+    glass.position.z=-4.45
+    glass.renderOrder=1
+    glass.name='star-bank-window-glass'
+    const glow=new T.Mesh(skyGeo,new T.MeshBasicMaterial({color:0xffdf9c,transparent:true,opacity:0,depthWrite:false,fog:false}))
+    glow.position.z=-4.445
+    glow.renderOrder=2
+    glow.name='star-bank-window-glow'
+    // sun for the daytime sky
+    // daytime sun peeks through the upper-left fan of the arch (the moon takes
+    // the mirrored top-right spot at night)
+    const sun=new T.Mesh(new T.CircleGeometry(.095,20),new T.MeshBasicMaterial({color:0xfff1b4,fog:false}))
+    sun.position.set(W.x-.27,3.17,-4.492);sun.name='star-bank-window-sun'
+    const halo=new T.Mesh(new T.CircleGeometry(.16,20),new T.MeshBasicMaterial({color:0xfff4c8,transparent:true,opacity:.35,depthWrite:false,fog:false}))
+    halo.position.set(W.x-.27,3.17,-4.494);halo.name='star-bank-window-halo'
+    // night sky: moon and a handful of small stars
+    const nightSky=group(scene);nightSky.name='star-bank-window-night'
+    const moonMat=new T.MeshBasicMaterial({color:0xfff2c0,fog:false})
+    const moon=new T.Mesh(new T.CircleGeometry(.105,22),moonMat)
+    moon.position.set(W.x+.24,3.2,-4.5);nightSky.add(moon)
+    for(const [dx,dy,r] of [[.04,.03,.024],[-.035,-.03,.017]]){
+      const crater=new T.Mesh(new T.CircleGeometry(r,12),new T.MeshBasicMaterial({color:0xf4dfa2,fog:false}))
+      crater.position.set(W.x+.24+dx,3.2+dy,-4.497);nightSky.add(crater)
+    }
+    const starMat=new T.MeshBasicMaterial({color:0xfff2b8,fog:false})
+    const starGeo=new T.ShapeGeometry(starShape(1,.34),8)
+    for(const [dx,dy,k] of [[-.29,3.3,.03],[-.12,3.44,.022],[.04,3.26,.018],[-.28,2.98,.02],[.33,2.62,.022],[-.32,2.66,.018],[.12,3.5,.016]]){
+      const st=new T.Mesh(starGeo,starMat)
+      st.position.set(W.x+dx,dy,-4.505);st.scale.setScalar(k);nightSky.add(st)
+    }
+    nightSky.visible=false
+    // soft window light spilling on the floor below the pane (radial falloff)
+    const poolMat=new T.MeshBasicMaterial({map:softGlowTexture(),color:0xe4f6ff,transparent:true,opacity:.42,depthWrite:false,blending:T.AdditiveBlending,fog:false})
+    const pool=new T.Mesh(new T.PlaneGeometry(1,1),poolMat)
+    pool.rotation.x=-PI/2
+    pool.scale.set(3.0,1.5,1)
+    pool.position.set(W.x,.045,-2.72)
+    pool.renderOrder=1
+    pool.name='star-bank-window-light'
+    scene.add(sky,glass,glow,sun,halo,pool)
+
+    const dayGlass=new T.Color(0xe4f8ff),nightGlass=new T.Color(0xa9c2ff)
+    const dayPool=new T.Color(0xcdeeff),nightPool=new T.Color(0x6c7fd0)
+    const dayHalo=new T.Color(0xffe3a6)
+    const dayArr=sky.userData.day,nightArr=sky.userData.night,attr=skyGeo.attributes.color
+    applyDark=(d)=>{
+      sky.userData.dark=d
+      for(let i=0;i<attr.count*3;i++)attr.array[i]=dayArr[i]+(nightArr[i]-dayArr[i])*d
+      attr.needsUpdate=true
+      glass.material.color.copy(dayGlass).lerp(nightGlass,d)
+      glass.material.opacity=.16-.05*d
+      glow.material.color.copy(dayHalo)
+      glow.material.opacity=.16*d
+      pool.material.color.copy(dayPool).lerp(nightPool,d)
+      pool.material.opacity=.42-.28*d
+      sun.visible=halo.visible=d<.55
+      nightSky.visible=d>=.55
+    }
+    applyDark(0)
+  }
+
   function update(t,happy=false,open=false,night=false){
     const dt=Math.min(.08,Math.max(0,t-last))||.016
     last=t
+    const target=night?1:0
+    darkNow+=(target-darkNow)*Math.min(1,dt*3.6)
+    if(Math.abs(target-darkNow)<.002)darkNow=target
+    applyDark(darkNow)
     owl.update(t,night,dt)
   }
+  update.dark=()=>darkNow
   update.wakeOwl=()=>owl.wake()
   return update
+}
+
+function earnedColor(i,side){
+  // a quiet gold / silver / coral / mint variance keeps the eight medals sparse
+  // but not stamped from one mould
+  return [0xfff5c2,0xfff8e4,0xffecd2,0xe7fff4][(i+(side>0?1:0))%4]
 }
 
 function piggy(parent,x,y,z,s,color){

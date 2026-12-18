@@ -9,7 +9,7 @@ import {playerRig,createPet} from './characters.js'
 import {homeLimit,playerRank,hungry,canGoOut,moodValue} from './game.js'
 import {i,button,big,ib} from './views.js'
 import {createIndoorWalk,floorPoint,roomTilt} from './indoorWalk.js'
-import {buildStarBankInterior, bankSpots, bankView} from './starBankInterior.js'
+import {buildStarBankInterior, bankSpots, bankView, bankLighting} from './starBankInterior.js'
 import './home.css'
 export {bankView}
 
@@ -73,6 +73,21 @@ export function libraryView(s){
     '<div class="home-exit">'+big('outside','outside','出门','small')+'</div>'
 }
 
+// Pure light recipe per indoor room. The star bank gets its own brighter
+// daylight mix (stronger warm sun, higher sky/hemisphere fill, a cool window
+// rim and a pale sky backdrop) while home/store/library keep their original
+// values. The sun remains the only shadow-casting light in every room.
+export function interiorLighting(room,night){
+  if(room==='bank')return {...bankLighting[night?'night':'day']}
+  return {
+    sun:night?.58:2.176,sunColor:night?0xb2ceff:0xfff0d1,
+    hemi:night?.69:1.516,hemiSky:night?0x809dfc:0xfffbf5,hemiGround:null,
+    rim:null,rimColor:null,
+    lamp:night?6:0,
+    background:room==='library'?0xb7d989:night?0x454466:0xf5c692
+  }
+}
+
 // The cottage and the island use one WebGL context. Only the visible scene
 // is drawn. Each resident has independent animation phase and outfit.
 export function makeHome(lights,disposeModel,room='home'){
@@ -120,12 +135,21 @@ export function makeHome(lights,disposeModel,room='home'){
     const ids=store||library||bank?(canGoOut(s.friends[s.active])?[s.active]:[]):s.residents
     motion.sync(ids,store?[palSpot]:library?[librarySpots.pet]:bank?[bankSpots.pet]:petSpots)
     homeUI=null
-    sunlight.intensity=night?.58:2.176
-    sunlight.color.set(night?0xb2ceff:0xfff0d1)
-    sky.intensity=night?.69:1.516
-    sky.color.set(night?0x809dfc:0xfffbf5)
-    lamp.intensity=night?6:0
-    scene.background.set(library?0xb7d989:bank?(night?0x453f66:0xffecc2):night?0x454466:0xf5c692)
+    // Room-specific light recipe: the bank's brighter day / layered night mix
+    // reuses the existing sun/hemi/rim/lamp, so no extra shadow-casting light
+    // is introduced. Other rooms keep their original values.
+    const li=interiorLighting(room,night)
+    sunlight.intensity=li.sun
+    sunlight.color.set(li.sunColor)
+    sky.intensity=li.hemi
+    sky.color.set(li.hemiSky)
+    if(li.hemiGround!=null)sky.groundColor.set(li.hemiGround)
+    if(li.rim!=null){
+      const rim=scene.children.find(l=>l.isDirectionalLight&&l!==sunlight)
+      if(rim){rim.intensity=li.rim;rim.color.set(li.rimColor)}
+    }
+    lamp.intensity=li.lamp
+    scene.background.set(li.background)
     if(library)helloAt=-Infinity
     for(const [id,model] of companions){
       if(!ids.includes(id)||model.outfit!==s.friends[id].outfit){

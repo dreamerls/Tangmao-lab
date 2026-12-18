@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {buildStarBank, STAR_BANK_ART, starPad, starBank} from '../src/starBankScene.js'
+import {buildStarBank, STAR_BANK_ART, STAR_BANK_ROOF, starBank} from '../src/starBankScene.js'
 import {buildOwl, buildStarBankInterior, bankView, bankSpots} from '../src/starBankInterior.js'
 import {floatingControls, atlas, alignDoors, alignLand} from '../src/atlas.js'
 import {places} from '../src/journey.js'
+import {starBankDoor} from '../src/terrain.js'
 import {newGame} from '../src/game.js'
 import {closedForNight} from '../src/daylight.js'
 
@@ -21,10 +22,14 @@ test('the roof and owl follow the confirmed low-saturation star-bank palette',()
   assert.equal(STAR_BANK_ART.coral,0xff6b52)
   // owl eyes: amber-gold iris, dark pupil, two white highlights
   assert.deepEqual(STAR_BANK_ART.owlEyes,[0xffb42b,0xffd052,0x2a1815,0xffffff])
-  assert.equal(starBank.w,4.2)
-  assert.equal(starBank.d,3.0)
-  assert.equal(starPad.w,9.0)
-  assert.equal(starPad.d,6.6)
+  assert.equal(starBank.w,4.8)
+  assert.equal(starBank.d,2.9)
+  assert.equal(starBank.roofW,5.1)
+  assert.equal(starBank.roofD,3.2)
+  assert.ok(Math.abs(starBank.yaw+15*Math.PI/180)<1e-9,'the building root is turned -15° around y')
+  assert.equal(STAR_BANK_ROOF.shape,'gable')
+  assert.equal(STAR_BANK_ROOF.ridge,'z')
+  assert.ok(STAR_BANK_ROOF.ridgeY>STAR_BANK_ROOF.eaveY+1.3,'the curved gable has a real rise')
 })
 
 test('the star bank stays open at night and is not in the closed-for-night list',()=>{
@@ -86,6 +91,27 @@ test('the fourth room can be reached from the bank map stop and the door is alig
       assert.match(nodes[k+2].style.cssText,/height:\d/)
     }
   }
+})
+
+test('the bank door hit area is projected onto the rotated front wall',()=>{
+  const project=(x,y,z)=>[x*10,y*10,z]
+  const nodes=[0,1,2,3,4,5].map(()=>({classList:{on:false,toggle(c,v){if(c==='beckon')this.on=v}},style:{}}))
+  alignDoors(nodes,project,'bank')
+  const style=nodes[5].style.cssText
+  const left=Number(style.match(/left:(-?[\d.]+)px/)[1]),top=Number(style.match(/top:(-?[\d.]+)px/)[1])
+  // the hit area centre is the world door face: root + depth along the -15° front normal
+  const doorX=starBank.x+starBankDoor.depth*Math.sin(starBankDoor.yaw)
+  const doorZ=starBank.z+starBankDoor.depth*Math.cos(starBankDoor.yaw)
+  assert.ok(Math.abs(left-doorX*10)<.01,'door hit area x follows the rotated door face')
+  assert.ok(Math.abs(top-starBankDoor.y*10)<.01,'door hit area y sits on the door face')
+  // the bank door anchor is the root position and its yaw is the root yaw
+  assert.equal(starBankDoor.x,starBank.x); assert.equal(starBankDoor.z,starBank.z); assert.equal(starBankDoor.yaw,starBank.yaw)
+  assert.ok(doorZ>starBank.z+1.4&&doorX<starBank.x-.3,'the door face is in front of / left of the turned root')
+  // the rect is foreshortened by cos(15°) because it lies on the turned front wall
+  const width=Number(style.match(/width:([\d.]+)px/)[1])
+  assert.ok(Math.abs(width-10*starBankDoor.w*Math.cos(starBankDoor.yaw))<.01,'door hit area rotates with the wall')
+  // and the landing sits just in front of that hit area (not inside the solid)
+  assert.ok(Math.hypot(places.bank.land[0]-doorX,places.bank.land[1]-doorZ)<1.2,'landing lines up with the door face')
 })
 
 test('the bank map pin stays readable and clear of the garden and beach pins',()=>{
@@ -178,24 +204,87 @@ test('the star-bank interior builds as a static batched fourth room with an inte
   assert.equal(mats2.size,mats.size,'no material may be created per frame')
 })
 
-test('the exterior builds the shelf, roof stars, glowing windows and an owl window from shared geometry',()=>{
+test('the exterior builds a curved gable roof, glowing windows and an owl window without any pad or path overlay',()=>{
   const scene=new T.Scene()
-  // map:null skips the DOM canvas; the production path reuses islandLawnMap().
-  const bank=buildStarBank(scene,{map:null})
+  const bank=buildStarBank(scene)
   assert.equal(typeof bank.update,'function')
   assert.equal(typeof bank.wakeOwl,'function')
+  // the root is turned -15° around y and sits on the island's normal lawn level
+  assert.equal(bank.root.position.x,starBank.x)
+  assert.equal(bank.root.position.z,starBank.z)
+  assert.ok(Math.abs(bank.root.position.y)<1e-9,'bank root stands on the ground, not on a raised shelf')
+  assert.ok(Math.abs(bank.root.rotation.y-starBank.yaw)<1e-9)
+
+  // the old rounded pad, rim, shallows sheet and dirt ribbon are gone for good
+  for(const name of ['star-shelf-top','star-shelf-rim','star-shelf-shallows','star-bank-front-path']){
+    assert.equal(scene.getObjectByName(name),undefined,name+' overlay must be removed')
+  }
+  let meshCount=0
+  scene.traverse(o=>{
+    if(!o.isMesh)return
+    meshCount++
+    assert.ok(!/shelf|front[-_]?path|star-?pad/i.test(o.name||''),'no pad/path overlay mesh remains: '+(o.name||''))
+  })
+  assert.ok(meshCount>40,'exterior geometry present')
+
   const building=scene.getObjectByName('star-bank-building')
   assert.ok(building&&building.isMesh,'static masonry is batched in one mesh')
   building.geometry.computeBoundingBox()
   const bb=building.geometry.boundingBox
-  assert.ok(Math.abs(bb.min.x+2.1)<.02&&Math.abs(bb.max.x-2.1)<.02,'wings stay inside the 4.2-wide footprint')
-  assert.ok(bb.min.z>=-1.51,'back of roof stays at z -1.5')
-  assert.ok(bb.max.y>4.5,'star finial rises above the roof')
+  assert.ok(bb.min.x>=-2.62&&bb.max.x<=2.62,'bargeboards/eaves stay inside the 5.1-wide outer footprint')
+  assert.ok(bb.min.z>=-1.66,'back eave stays at the 3.2-deep outer footprint')
+  assert.ok(bb.max.y>4.55,'star finial rises above the ridge')
+  // curved gable wall: both end silhouettes rise above the eave line in an arch
+  const bp=building.geometry.attributes.position
+  let gableFront=0,gableBack=0,aboveShoulder=0
+  for(let i=0;i<bp.count;i++){
+    const y=bp.getY(i),z=bp.getZ(i)
+    if(y>2.5&&y<3.72&&z>1.2)gableFront++
+    if(y>2.5&&y<3.72&&z<-1.2)gableBack++
+    if(y>3.0&&Math.abs(z)>1.2)aboveShoulder++
+  }
+  assert.ok(gableFront>200,'front gable field rises as an arch, got '+gableFront+' verts')
+  assert.ok(gableBack>200,'back gable field closes the roof, got '+gableBack+' verts')
+  assert.ok(aboveShoulder>100,'gable peaks stand well above the eave line')
+
+  // a named curved gable roof: two slopes, ridge front-to-back (z), not a dome
+  const roof=scene.getObjectByName('star-bank-roof')
+  assert.ok(roof?.isMesh,'the roof surface is inspectable by name')
+  assert.ok(roof.geometry.attributes.color,'the roof keeps a vertex-colour star palette')
+  assert.equal(roof.material.vertexColors,true)
+  roof.geometry.computeBoundingBox()
+  const rb=roof.geometry.boundingBox
+  assert.ok(Math.abs(rb.max.x-rb.min.x-5.1)<.06,'roof outer width is 5.1: '+(rb.max.x-rb.min.x).toFixed(2))
+  assert.ok(Math.abs(rb.max.z-rb.min.z-3.2)<.06,'roof outer depth is 3.2: '+(rb.max.z-rb.min.z).toFixed(2))
+  assert.ok(rb.min.y>2.2&&rb.max.y<3.9,'roof spans the eave→ridge height')
+  const rp=roof.geometry.attributes.position
+  let tx0=1e9,tx1=-1e9,tz0=1e9,tz1=-1e9,top=0
+  for(let i=0;i<rp.count;i++){
+    if(rp.getY(i)>3.70){top++;tx0=Math.min(tx0,rp.getX(i));tx1=Math.max(tx1,rp.getX(i));tz0=Math.min(tz0,rp.getZ(i));tz1=Math.max(tz1,rp.getZ(i))}
+  }
+  assert.ok(top>=20,'the roof crown has ridge vertices')
+  assert.ok(tx1-tx0<.8,'the highest roof vertices sit near x=0 (a ridge, not a dome apex): '+(tx1-tx0).toFixed(2))
+  assert.ok(tz1-tz0>2.8,'the ridge runs front-to-back along z: '+(tz1-tz0).toFixed(2))
+  // both slopes carry the starry tile surface below the ridge
+  let left=0,right=0
+  for(let i=0;i<rp.count;i++){
+    if(rp.getY(i)<3.4){if(rp.getX(i)<-1.2)left++;if(rp.getX(i)>1.2)right++}
+  }
+  assert.ok(left>20&&right>20,'both curved roof slopes are present: '+left+'/'+right)
+
   const stars=scene.getObjectByName('star-bank-roof-stars')
   assert.ok(stars?.isInstancedMesh,'roof stars are instanced')
   assert.ok(stars.count>=20,'enough static gold stars on the roof')
-  assert.ok(scene.getObjectByName('star-shelf-top'))
-  assert.ok(scene.getObjectByName('star-shelf-rim'))
+  // every star sits on the gable slopes inside the roof envelope (not over a dome)
+  const m=new T.Matrix4(),v=new T.Vector3()
+  let starLeft=0,starRight=0
+  for(let i=0;i<stars.count;i++){
+    stars.getMatrixAt(i,m);v.setFromMatrixPosition(m)
+    assert.ok(v.x>-2.7&&v.x<2.7&&v.z>-1.7&&v.z<1.7,'roof star stays within the shallow gable: '+v.toArray())
+    assert.ok(v.y>2.3&&v.y<3.95,'roof star follows the roof slope: '+v.y.toFixed(2))
+    if(v.x<0)starLeft++;else starRight++
+  }
+  assert.ok(starLeft>=6&&starRight>=6,'stars are spread over both roof slopes')
 
   const basics=[]
   scene.traverse(o=>{if(o.isMesh&&o.material?.isMeshBasicMaterial)basics.push(o.material)})
