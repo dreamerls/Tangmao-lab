@@ -52,6 +52,15 @@ npm test
 
 调试场景或界面时，可用 `npm run dev` 启动本地开发服务器。进度、家长设置和计时数据保存在浏览器本地。GM 测试工具已内置在「家长」后台，进入需输入 GM 口令（当前为 `qwer`，详见 [docs/10-GM工具.md](./docs/10-GM工具.md)）。请使用测试数据，分享代码或反馈问题时请勿附带个人存档、密码或密钥。
 
+## 贡献者
+
+- [@ball-17](https://github.com/ball-17)：修复 iPad 横屏后游戏画面可能变形的问题（[PR #1](https://github.com/spw945-netizen/Tangmao-lab/pull/1)，已合入原版）。
+- [@snowdream1985](https://github.com/snowdream1985)：贡献小学一至六年级分学期题库（[PR #2](https://github.com/spw945-netizen/Tangmao-lab/pull/2)，收录至独立 Mod，未合入原版）。
+
+## 社区 Mod
+
+- [年级题库 Mod：功能、运行与存档说明](https://github.com/spw945-netizen/Tangmao-lab/blob/mod/grade-question-bank/MOD.md)
+
 ## 许可与再分发
 
 上述说明用于介绍项目，具体授权范围以 [许可原文](https://polyformproject.org/licenses/noncommercial/1.0.0) 为准。再分发源码或修改版时，请附上许可原文或链接，并保留 [LICENSE](./LICENSE) 中的 `Required Notice` 和适用的第三方许可声明。
