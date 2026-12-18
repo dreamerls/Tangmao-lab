@@ -174,8 +174,10 @@ export function bankView(){
   //   phones its top is nudged a little higher so it still clears the 44px owl box.
   // - The old "猫头鹰管理员" button+icon is gone. The owl hit area is an empty
   //   transparent .at-home button (starBank:owl, aria "摸摸星羽").
-  // - The ledger button sits just below the hourglass. On phones it drops below
-  //   the task/achievement label row and widens for its text so no boxes/labels
+  // - The ledger button sits just below the hourglass. Its visible pill uses the
+  //   same .furniture span recipe as 宝石柜 / 今日任务 / 成就记录 (same font,
+  //   padding, border, shadow and icon ratio). On phones it drops below the
+  //   task/achievement label row and widens for its text so no boxes/labels
   //   touch and every target stays ≥44px and inside the viewport.
   const npY=(-.42*sn-(3.18-1.55)*cs).toFixed(4)
   const css='<style>'+
@@ -183,16 +185,12 @@ export function bankView(){
     '.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'+
     '.bank-world .spot-owl button{background:transparent}'+
     '.bank-world .owl-nameplate{position:absolute;left:calc(50% + var(--x)*var(--u));top:calc(50% + var(--y)*var(--u));translate:-50% -50%;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;white-space:nowrap;font-weight:800;font-size:clamp(13px,1.9vmin,18px);line-height:1.2;letter-spacing:.06em;color:#633720;background:#fff8daee;border:2px solid white;border-radius:100px;padding:.16em .62em .2em;box-shadow:0 3px 1px #834b3540}'+
-    '.bank-world .spot-ledger .ledger-btn{width:100%;height:100%;display:flex;align-items:center;justify-content:center;gap:.22em;white-space:nowrap;border-radius:100px;background:#fffbebee;border:2px solid white;box-shadow:0 3px #c78c5f;color:#5a3a22;font-size:clamp(12px,1.78vmin,17px);font-weight:700;letter-spacing:.01em;padding:.05em .55em .09em}'+
-    '.bank-world .spot-ledger .ledger-btn .icon{width:1.35em;height:1.35em;flex:none}'+
     '@media(max-width:640px){'+
       '.bank-world .at-home{width:max(44px,var(--w)*var(--u));height:max(44px,var(--h)*var(--u))}'+
-      '.bank-world .at-home .furniture span{font-size:10px;padding:.04em .3em .07em;gap:.12em}'+
-      '.bank-world .at-home .furniture .icon{width:1.15em;height:1.15em}'+
       '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:none}'+
       '.bank-world .owl-nameplate{top:calc(50% + var(--y)*var(--u) - .634 * var(--u));font-size:13px;padding:.14em .55em .18em}'+
-      '.bank-world .spot-ledger{width:max(44px,3.6 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'+
-      '.bank-world .spot-ledger .ledger-btn{font-size:12px;padding:.04em .35em .08em;gap:.16em}'+
+      '.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'+
+      '.bank-world .spot-hourglass{top:calc(50% + var(--y)*var(--u) - .30 * var(--u))}'+
     '}</style>'
   return css+
     '<div class="home-world bank-world" data-glass-clocks="'+bankLayout.archive.boxClocks.map(c=>c.time).join(',')+'">'+
@@ -200,7 +198,7 @@ export function bankView(){
     '<div class="owl-nameplate" style="--x:0;--y:'+npY+'" aria-hidden="true">星羽</div>'+
     spot('starBank:tasks','star','今日任务','查看今日星光任务',t.x,t.y,t.z,t.w,t.h,'tasks')+
     spot('starBank:achievements','star','成就记录','查看星光成就',a.x,a.y,a.z,a.w,a.h,'ach')+
-    '<div class="at-home spot-ledger" '+anchor(l.x,l.y,l.z,l.w,l.h)+'>'+button('starBank:ledger',icon('book')+'<span>星光流水</span>','ledger-btn','打开星光流水')+'</div>'+
+    '<div class="at-home spot-ledger" '+anchor(l.x,l.y,l.z,l.w,l.h)+'>'+button('starBank:ledger','<span>'+icon('book')+'星光流水</span>','furniture ledger-btn','打开星光流水')+'</div>'+
     '<div class="at-home spot-hourglass" '+anchor(hg.x,hg.y,hg.z,hg.w,hg.h)+'>'+button('starBank:ledger','','','点击沙漏查看星光流水')+'</div>'+
     '</div>'+
     '<div class="home-sign">'+icon('bank')+'<b>星光时间银行</b></div>'+

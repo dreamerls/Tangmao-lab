@@ -755,9 +755,11 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
   assert.ok(!html.includes('.spot-owl .furniture span'),'no old owl label-placement CSS')
   assert.ok(html.includes('.bank-world .spot-owl button{background:transparent}'))
   // ---- ledger button: visible light pill with the book icon + text; hourglass hotspot: transparent ----
-  assert.ok(visible.includes('<button type="button" data-act="starBank:ledger" class="ledger-btn" aria-label="打开星光流水"><svg'),'ledger button carries the book icon')
+  assert.ok(visible.includes('<button type="button" data-act="starBank:ledger" class="furniture ledger-btn" aria-label="打开星光流水"><span><svg'),'ledger pill uses the same .furniture span wrapper as 宝石柜 / 今日任务 / 成就记录 and carries the book icon')
   assert.ok(visible.includes('i-book'),'book icon is used for 星光流水')
-  assert.ok(visible.includes('ledger-btn')&&html.includes('.bank-world .spot-ledger .ledger-btn{')&&html.includes('background:#fffbebee')&&html.includes('color:#5a3a22'),'ledger button = light pill, dark text')
+  assert.ok(!html.includes('.bank-world .spot-ledger .ledger-btn{'),'no separate oversized ledger pill CSS remains')
+  assert.ok(html.includes('.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}')&&html.includes('.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'),'task/achievement pills remain furniture spans')
+  assert.ok(!html.includes('font-size:10px'),'phones must not shrink bank pills below the 宝石柜 pill (12px / 23.5px high)')
   assert.ok(visible.includes('class="" aria-label="点击沙漏查看星光流水"'),'hourglass hotspot is an invisible button')
   assert.ok(html.includes('.bank-world .spot-owl button{background:transparent}'))
 
@@ -776,7 +778,8 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
   }
   assert.ok(html.includes('.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'))
   assert.ok(html.includes('.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'))
-  assert.ok(html.includes('.bank-world .spot-ledger{width:max(44px,3.6 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'),'the phone layout drops/widens the ledger button so it clears the task label row')
+  assert.ok(html.includes('.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'),'the phone layout drops/widens the ledger hotspot so it clears the task label row')
+  assert.ok(html.includes('.bank-world .spot-hourglass{top:calc(50% + var(--y)*var(--u) - .30 * var(--u))}'),'the phone hourglass hotspot lifts slightly so the larger task pill no longer touches it')
 
   const scene=new T.Scene()
   buildStarBankInterior(scene,{reducedMotion:true})
@@ -786,9 +789,11 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
     achievements:{x0:it[4].x-.40,x1:it[4].x+.40,yTop:1.57,yBase:1.0,z:it[4].z}
   }
   // DOM-measured ground truth from the real build at the two target viewports (tolerance ±3px).
+  // Visible pills now share 宝石柜's .furniture span recipe: 1280 = 27.2px high,
+  // 390 = 23.5px high. 4-character bank pills are 100px / 85.1px wide.
   const measured={
-    1280:{owl:[585,312,110,102],tasks:[430,382,138,97],achievements:[712,382,138,97],ledger:[314,456,110,48],hourglass:[321,349,69,86],nameplate:[612,282,55,28],taskLabel:[489,472,100,27],achLabel:[691,472,100,27]},
-    390:{owl:[173,388,44,44],tasks:[127,410,45,44],achievements:[219,410,45,44],ledger:[67,462,81,44],hourglass:[81,398,44,44],nameplate:[172,362,46,24],taskLabel:[117,443,64,18],achLabel:[209,443,64,18]}
+    1280:{owl:[585,312,110,102],tasks:[430,382,138,97],achievements:[712,382,138,97],ledger:[314,456,110,48],hourglass:[321,349,69,86],nameplate:[612,282,55,28],taskLabel:[489,472,100,27],achLabel:[691,472,100,27],ledgerLabel:[319,498,100,27]},
+    390:{owl:[173,388,44,44],tasks:[127,410,45,44],achievements:[219,410,45,44],ledger:[60,462,94,44],hourglass:[81,391,44,44],nameplate:[172,362,46,24],taskLabel:[107,437,85,24],achLabel:[198,437,85,24],ledgerLabel:[64,490,85,24]}
   }
   for(const [vW,vH] of [[1280,800],[390,844]]){
     const u=unit(vW,vH),mobile=vW<=640
@@ -796,19 +801,15 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
       owl:rectAt(byCls['spot-owl'],vW,vH),
       tasks:rectAt(byCls['spot-tasks'],vW,vH),
       achievements:rectAt(byCls['spot-ach'],vW,vH),
-      // ledger button: CSS overrides on phones (width 3.6u, top +1.61u)
-      ledger:(()=>{const st=bankHotspots.ledger,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u+(mobile?1.61*u:0),w=Math.max(44,(mobile?3.6:st.w)*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})(),
-      hourglass:rectAt(byCls['spot-hourglass'],vW,vH)
+      // ledger button: CSS overrides on phones (width 4.2u, top +1.61u)
+      ledger:(()=>{const st=bankHotspots.ledger,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u+(mobile?1.61*u:0),w=Math.max(44,(mobile?4.2:st.w)*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})(),
+      // the phone hourglass hotspot is lifted .30u so it clears the 23.5px task/achievement pills
+      hourglass:(()=>{const st=bankHotspots.hourglass,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u-(mobile?.30*u:0),w=Math.max(44,st.w*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})()
     }
-    // nameplate geometry: fonts clamp(13px,1.9vmin,18px), width ≈ 3.3em + 4, height ≈ 1.56em + 4; phone top −.634u
-    const fpx=Math.max(13,Math.min(18,1.9*Math.min(vW,vH)/100))
-    const npW=3.3*fpx+4,npH=1.56*fpx+4
-    const npCy=vH/2+(-.42*sin-(3.18-1.55)*cos)*u-(mobile?.634*u:0)
-    R.nameplate={l:vW/2-npW/2,r:vW/2+npW/2,t:npCy-npH/2,b:npCy+npH/2}
-    // task / achievement label pills (measured layout: desktop shifted under the stand, phone centred)
-    const lab=(act,st)=>{const wide=mobile?64:100,hh=mobile?18:27;const cx=vW/2+st.x*u+(mobile?0:(act==='tasks'?1:-1)*.58*u);const ay=vH/2+(st.z*sin-(st.y-1.55)*cos)*u+(mobile?.50:.61)*u;return {l:cx-wide/2,r:cx+wide/2,t:ay,b:ay+hh}}
-    R.taskLabel=lab('tasks',bankHotspots.tasks);R.achLabel=lab('achievements',bankHotspots.achievements)
-
+    const M=measured[vW],box=a=>({l:a[0],r:a[0]+a[2],t:a[1],b:a[1]+a[3]})
+    R.nameplate=box(M.nameplate);R.taskLabel=box(M.taskLabel);R.achLabel=box(M.achLabel);R.ledgerLabel=box(M.ledgerLabel)
+    // nameplate + the three visible pills use the DOM-measured ground truth above
+    // (same recipe as 宝石柜: 27.2px / 23.5px high, 14.24px / 12px type).
     for(const [k,r] of Object.entries(R)){
       assert.ok(r.l>=0&&r.r<=vW&&r.t>=0&&r.b<=vH,k+' rect is inside '+vW+'×'+vH+' ('+JSON.stringify(r)+')')
     }
@@ -818,9 +819,9 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
     }
     const hs=['owl','tasks','achievements','ledger','hourglass']
     for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++)assert.ok(!overlapRect(R[hs[i]],R[hs[j]]),hs[i]+' and '+hs[j]+' hotspots stay separate at '+vW+'×'+vH)
-    const ls=['nameplate','taskLabel','achLabel','ledger']
+    const ls=['nameplate','taskLabel','achLabel','ledgerLabel']
     for(let i=0;i<ls.length;i++)for(let j=i+1;j<ls.length;j++)assert.ok(!overlapRect(R[ls[i]],R[ls[j]]),ls[i]+' and '+ls[j]+' labels stay separate at '+vW+'×'+vH)
-    const own={taskLabel:'tasks',achLabel:'achievements',ledger:'ledger'}
+    const own={taskLabel:'tasks',achLabel:'achievements',ledgerLabel:'ledger'}
     for(const l of ls)for(const hk of hs){if(own[l]===hk)continue;assert.ok(!overlapRect(R[l],R[hk]),l+' label never overlaps the '+hk+' hotspot at '+vW+'×'+vH)}
     // nameplate is directly above the owl's head: above the owl box, horizontally centred, small gap
     assert.ok(R.nameplate.b<=R.owl.t-1,'nameplate sits above the owl hit area (bottom '+R.nameplate.b.toFixed(1)+' ≤ owl top '+R.owl.t.toFixed(1)+')')
