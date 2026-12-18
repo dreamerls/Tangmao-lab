@@ -1,12 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import Module from 'node:module'
+import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import * as Bank from '../src/starBankInterior.js'
 import {
   buildOwl, buildStarBankInterior, bankView, bankSpots, bankLayout, bankHotspots, bankCounterItems,
-  archiveClockTimes, clockAngles, clockStrings,
-  FLIP_FONT, FLIP_CLOCKS, FLIP_CLOCK_STYLE, FLIP_SPECS
+  archiveClockTimes, clockAngles, clockStrings, minutesToHM,
+  GLASS_FONT, GLASS_CLOCKS, GLASS_COLORS, GLASS_STYLE, GLASS_SPECS, pickBoxTimes
 } from '../src/starBankInterior.js'
 import {indoorFloor, roomTilt} from '../src/indoorWalk.js'
 
@@ -19,6 +20,10 @@ const hook=Module.registerHooks?.({load:cssless})
 if(!hook)Module.register('data:text/javascript,'+encodeURIComponent('export '+cssless))
 const {interiorLighting,STORE_DAY_LIGHT,interiorHasLamp}=await import('../src/home.js')
 hook?.deregister?.()
+// world.js imports home.js (and its stylesheet) too; use the same css-less hook once more.
+const hook2=Module.registerHooks?.({load:cssless})
+const {createBankEntryGate}=await import('../src/world.js')
+hook2?.deregister?.()
 
 const sin=Math.sin(roomTilt),cos=Math.cos(roomTilt)
 const unit=(w,h)=>Math.min(w/17.4,h/11.6)
@@ -76,14 +81,15 @@ const rectAt=(st,vW,vH)=>{
 const overlapRect=(p,q)=>p.l<q.r&&q.l<p.r&&p.t<q.b&&q.t<p.b
 const containsRect=(a,b,tol=1)=>a.l<=b.l+tol&&a.r>=b.r-tol&&a.t<=b.t+tol&&a.b>=b.b-tol
 
-// ---- cream flip-clock helpers: all 27 numeral clocks are textured faces now ----
-const flipGroup=(scene,id)=>{const g=scene.getObjectByName('bank-digital-'+id);assert.ok(g?.isGroup,'flip clock group '+id+' exists');return g}
-const flipText=(scene,id)=>flipGroup(scene,id).userData.text
-function assertFlipMeta(f,label){
-  assert.equal(f.style,FLIP_CLOCKS,label+' is a cream flip clock')
+// ---- ink-glass helpers: all 26 numeral clocks are textured glass faces now ----
+const glassGroup=(scene,id)=>{const g=scene.getObjectByName('bank-digital-'+id);assert.ok(g?.isGroup,'glass clock group '+id+' exists');return g}
+const glassText=(scene,id)=>glassGroup(scene,id).userData.text
+function assertGlassMeta(f,label){
+  assert.equal(f.style,GLASS_CLOCKS,label+' is an ink-glass clock')
   assert.ok(f.font.includes('Arial Rounded MT Bold'),label+' uses the bold rounded system font stack')
   assert.ok(f.font.includes('sans-serif'),label+' font stack ends in sans-serif')
-  assert.ok(f.ink&&f.card,label+' exposes ink/card style metadata')
+  assert.equal(f.colors.gold,'#ffe2a0');assert.equal(f.colors.mint,'#b8f3dc');assert.equal(f.colors.colon,'#f6d488')
+  assert.ok(['gold','mint','mixed'].includes(f.tone),label+' carries a digit tone')
 }
 
 // Actual projected extent of the visible owl (all vertices above the counter's
@@ -122,6 +128,12 @@ test('the clock hall has no old window, striped wall, gallery, jar shelf, task b
   assert.equal(vertsIn(room,.05,.9,3.6,5.1,.05,1.2).length,0,'old pendant zone is empty')
   assert.equal(chromaCount(room,0xffe9b0),0,'the old brass 01–32 number digits are gone')
   assert.equal(chromaCount(room,0x2a221c),0,'the old dark number plates are gone')
+  // no cream flip / seven-segment residue in metadata, names or batch colours
+  assert.equal(bankLayout.flipClocks,undefined,'the old cream flipClocks list is gone')
+  assert.equal(room.userData.flipClocks,undefined,'room.userData.flipClocks is gone')
+  assert.equal(Bank.FLIP_FONT,undefined,'no cream flip style export remains')
+  for(const c of [0xf8eedb,0xfff8ea,0xe8d7bb,0x3a281b,0xbca98a,0x2b1c13])assert.equal(chromaCount(room,c),0,'old cream flip token '+c.toString(16)+' is gone')
+  scene.traverse(o=>{if(o.name)assert.ok(!/flip|cream/i.test(o.name),'no flip/cream object remains: '+o.name)})
   let lights=0,points=0
   scene.traverse(o=>{if(o.isLight)lights++;if(o.isPointLight)points++})
   assert.equal(lights,0,'buildStarBankInterior adds no lights of its own')
@@ -227,7 +239,7 @@ test('the long counter carries the eight items in the same left → right order;
   assert.deepEqual(bankSpots.achievements,[books.x,books.z],'achievement spot follows the book group')
   assert.equal(indoorFloor('bank',...bankSpots.tasks),false,'countertop task stand is not walkable floor')
   assert.equal(indoorFloor('bank',...bankSpots.achievements),false,'countertop book group is not walkable floor')
-  assert.ok(it[7].x-it[0].x>8,'the decorative pieces are spread along the longer counter')
+  assert.ok(it[7].x-it[0].x>7.5,'the decorative pieces are spread along the longer counter')
   assert.ok(it[2].x<it[3].x-.8&&it[4].x<it[5].x-.8,'a clear gap separates the interactive stands from the scroll / quill')
   for(const [W,H] of [[1280,800],[390,844]]){
     const xs=it.map(o=>screen(o.x,1.3,o.z,W,H).x)
@@ -255,11 +267,11 @@ test('the long counter carries the eight items in the same left → right order;
   assert.equal(D.pocketWatches.length,2);assert.equal(D.miniHourglasses.length,2)
   for(const [x,z] of D.pocketWatches)assert.ok(vertsIn(room,x-.22,x+.22,.95,1.45,z-.18,z+.3).length>400,'pocket watch geometry at '+x)
   for(const [x,z] of D.miniHourglasses)assert.ok(vertsIn(room,x-.18,x+.18,.95,1.42,z-.2,z+.3).length>600,'mini hourglass geometry at '+x)
-  assert.ok(vertsIn(room,-5.56,-4.34,.95,1.64,-.15,.42).length>800,'desk digital clock frame sits at the left counter end')
+  assert.ok(vertsIn(room,-5.64,-4.24,.95,1.72,-.15,.43).length>800,'desk ink-glass clock casing sits at the left counter end')
   assert.ok(scene.getObjectByName('bank-digital-deskHM'),'desk digital clock has live digits')
 })
 
-test('the 24 archive boxes are fixed random cream flip clocks (all distinct), capsules are unnumbered, and ten analog + three cream flip clocks hang above',()=>{
+test('the 24 archive boxes are ink-glass HH:MM clocks (all distinct), capsules are unnumbered, and ten analog + one centred wall HH:MM:SS + desk glass clock remain',()=>{
   const A=bankLayout.archive
   assert.equal('firstNumber' in A,false,'the old 01–32 numbering metadata is gone')
   assert.equal('lastNumber' in A,false)
@@ -272,99 +284,97 @@ test('the 24 archive boxes are fixed random cream flip clocks (all distinct), ca
   assert.equal(A.boxClocks.length,24)
   assert.deepEqual(A.boxClocks.map(c=>c.time),archiveClockTimes,'layout maps the same 24 random times in reading order')
   assert.equal(new Set(A.boxClocks.map(c=>c.time)).size,24)
-  // same fixed seed → same list on the next build
-  assert.deepEqual(archiveClockTimes,(()=>{const r=[];return r.concat(archiveClockTimes)})(),'list is a fixed constant')
   const scene=new T.Scene()
   const tick=buildStarBankInterior(scene,{reducedMotion:true,now:()=>new Date(2026,11,18,9,7,5)})
   const room=scene.getObjectByName('star-bank')
-  // ---- all 27 numeral clocks are now cream flip-clock faces ----
-  const fc=room.userData.flipClocks
-  assert.equal(fc.length,27,'27 cream flip clocks: 24 archive boxes + 3 live')
-  assert.equal(fc.filter(f=>f.kind==='box').length,24)
-  assert.equal(fc.filter(f=>f.live).length,3)
-  for(const f of fc)assertFlipMeta(f,f.id)
-  const archFlip=scene.getObjectByName('bank-flip-archive')
-  assert.ok(archFlip?.isGroup,'the 24 static flip faces live in bank-flip-archive')
-  assert.equal(archFlip.children.length,24)
+  // ---- all 26 numeral clocks are ink-glass faces ----
+  const gc=room.userData.glassClocks
+  assert.equal(gc.length,26,'26 ink-glass clocks: 24 archive boxes + 2 live')
+  assert.equal(gc.filter(f=>f.kind==='box').length,24)
+  assert.equal(gc.filter(f=>f.live).length,2)
+  for(const f of gc)assertGlassMeta(f,f.id)
+  assert.equal(bankLayout.glassClocks.length,26,'bankLayout.glassClocks lists 26')
+  assert.equal(bankLayout.flipClocks,undefined,'no old cream flip list exists')
+  const archGlass=scene.getObjectByName('bank-glass-archive')
+  assert.ok(archGlass?.isGroup,'the 24 static glass faces live in bank-glass-archive')
+  assert.equal(archGlass.children.length,24)
   for(let i=0;i<24;i++){
-    const m=archFlip.children[i],bc=A.boxClocks[i]
+    const m=archGlass.children[i],bc=A.boxClocks[i]
     assert.ok(m.isMesh,'box '+i+' face is a mesh')
-    assert.equal(m.name,'bank-flip-box-'+String(i+1).padStart(2,'0'))
-    assert.equal(m.userData.text,bc.time,'box '+i+' text is its fixed random HH:MM')
-    assert.equal(m.userData.style,'cream-flip')
+    assert.equal(m.name,'bank-glass-box-'+String(i+1).padStart(2,'0'))
+    assert.equal(m.userData.text,bc.time,'box '+i+' text is its current HH:MM')
+    assert.equal(m.userData.style,'ink-glass')
     assert.equal(m.userData.live,false)
+    assert.equal(m.userData.tone,i<12?'gold':'mint','left cabinet warm gold / right cabinet mint')
     assert.equal(m.geometry.type,'PlaneGeometry')
-    assert.ok(Math.abs(m.geometry.parameters.width-A.screenW)<1e-6&&Math.abs(m.geometry.parameters.height-A.screenH)<1e-6,'box face is .92×.36')
+    assert.ok(Math.abs(m.geometry.parameters.width-A.screenW)<1e-6&&Math.abs(m.geometry.parameters.height-A.screenH)<1e-6,'box face is .98×.40')
     assert.ok(Math.abs(m.position.x-bc.x)<1e-6&&Math.abs(m.position.y-bc.y)<1e-6)
-    assert.ok(m.position.z>bc.y*0-4.0&&m.position.z<-3.94,'flip face sits in front of the box/case')
+    assert.ok(m.position.z>-4.0&&m.position.z<-3.94,'glass face sits in front of the box/case')
     assert.ok(m.material.map&&(m.material.map.isDataTexture||m.material.map.isCanvasTexture),'box face has a texture map (Node: DataTexture fallback)')
     assert.equal(m.material.toneMapped,false)
     assert.equal(m.material.map.colorSpace,T.SRGBColorSpace,'texture is sRGB')
     assert.equal(m.material.map.magFilter,T.LinearFilter,'linear magnification')
   }
-  // casing geometry around each face, and 4 columns that still do not collide
-  assert.equal(A.boxW,1.0);assert.equal(A.boxH,.50);assert.equal(A.screenW,.92);assert.equal(A.screenH,.36)
-  for(const bc of A.boxClocks)assert.ok(vertsIn(room,bc.x-.5,bc.x+.5,bc.y-.25,bc.y+.25,-4.06,-3.95).length>500,'box casing geometry at '+bc.x.toFixed(2)+','+bc.y.toFixed(2))
-  const cols=[-1.55,-.52,.52,1.55]
-  for(let i=1;i<cols.length;i++)assert.ok(cols[i]-cols[i-1]>A.boxW+.02,'4 box columns do not collide (gap '+(cols[i]-cols[i-1]-A.boxW).toFixed(2)+')')
-  assert.ok(1.55+A.boxW/2<2.175,'outer box column stays inside the cabinet')
+  // warm-gold left cabinet (12) vs mint right cabinet (12)
+  assert.equal(gc.filter(f=>f.kind==='box'&&f.tone==='gold').length,12)
+  assert.equal(gc.filter(f=>f.kind==='box'&&f.tone==='mint').length,12)
+  // casing geometry around each face; 4 wider columns that still do not collide
+  assert.equal(A.boxW,1.05);assert.equal(A.boxH,.54);assert.equal(A.screenW,.98);assert.equal(A.screenH,.40)
+  for(const bc of A.boxClocks)assert.ok(vertsIn(room,bc.x-.53,bc.x+.53,bc.y-.27,bc.y+.27,-4.06,-3.95).length>400,'box casing geometry at '+bc.x.toFixed(2)+','+bc.y.toFixed(2))
+  const cols=[-1.645,-.548,.548,1.645]
+  for(let i=1;i<cols.length;i++)assert.ok(cols[i]-cols[i-1]>A.boxW+.02,'4 box columns do not collide (gap '+(cols[i]-cols[i-1]-A.boxW).toFixed(3)+')')
+  assert.ok(1.645+A.boxW/2<2.175,'outer box column stays inside the cabinet')
   // the old seven-segment blocks are gone: each live group is one textured plane
-  for(const id of ['wallHM','wallHMS','deskHM']){
-    const g=flipGroup(scene,id)
+  for(const id of ['wallHMS','deskHM']){
+    const g=glassGroup(scene,id)
     assert.equal(g.children.length,1,'live clock '+id+' is one textured face, not segment blocks')
     assert.equal(g.children[0].geometry.type,'PlaneGeometry')
-    assert.equal(g.children[0].name,'flip-face')
-    assert.equal(g.userData.style,'cream-flip')
+    assert.equal(g.children[0].name,'glass-face')
+    assert.equal(g.userData.style,'ink-glass')
     assert.equal(g.userData.segmented,undefined,'no seven-segment metadata remains')
     assert.ok(!('segmentCount' in g.userData))
   }
   for(const c of [0x262a36,0x1a1e27,0x171b23])assert.equal(chromaCount(room,c),0,'old dark digital-screen token '+c.toString(16)+' is gone from the batch')
   assert.equal(chromaCount(room,0xffe9b0),0,'old brass number token is gone')
-  // up-sized faces: wall HH:MM 1.43×.58, wall HH:MM:SS 1.78×.58, desk 1.0×.44, box .92×.36
+  // ---- only ONE top wall clock (HH:MM:SS, centred) + the desk HH:MM remain ----
   const byId=Object.fromEntries(bankLayout.digitalClocks.map(d=>[d.id,d]))
-  for(const [id,w,h,cw,ch] of [['wallHM',1.43,.58,1024,416],['wallHMS',1.78,.58,1024,334],['deskHM',1.0,.44,640,282]]){
+  assert.deepEqual(bankLayout.digitalClocks.map(d=>d.id),['wallHMS','deskHM'],'only the centred wall HH:MM:SS + the desk HH:MM remain')
+  assert.equal(byId.wallHM,undefined,'the old top HH:MM clock is removed')
+  assert.equal(scene.getObjectByName('bank-digital-wallHM'),undefined,'no top HH:MM group exists')
+  for(const [id,w,h,cw,ch] of [['wallHMS',2.16,.66,1024,322],['deskHM',1.2,.48,640,256]]){
     const d=byId[id]
     assert.ok(Math.abs(d.w-w)<.02&&Math.abs(d.h-h)<.02,id+' face is '+w+'×'+h+' (got '+d.w+'×'+d.h+')')
     assert.equal(d.canvasW,cw);assert.equal(d.canvasH,ch)
     assert.ok(d.canvasW>=512,'live texture is high-resolution ('+d.canvasW+'px wide)')
   }
-  assert.ok(byId.wallHM.w>=1.40&&byId.wallHM.w<=1.45&&byId.wallHM.h>=.55&&byId.wallHM.h<=.60,'wall HH:MM is about 1.4–1.45 × .58')
-  assert.ok(byId.wallHMS.w>=1.70&&byId.wallHMS.w<=1.85&&byId.wallHMS.h>=.55&&byId.wallHMS.h<=.60,'wall HH:MM:SS is about 1.7–1.85 × .58')
-  assert.ok(byId.deskHM.w>=.95&&byId.deskHM.w<=1.05&&byId.deskHM.h>=.42&&byId.deskHM.h<=.46,'desk clock is about 1.0 × .44')
-  assert.equal(FLIP_SPECS.box.w,.92);assert.equal(FLIP_SPECS.box.h,.36);assert.ok(FLIP_SPECS.box.canvasW>=384)
-  assert.ok(FLIP_SPECS.box.digitH>=.23&&FLIP_SPECS.box.digitH<=.27,'archive box digit height is about .25 world units')
+  assert.ok(byId.wallHMS.w>=2.0&&byId.wallHMS.w<=2.2&&byId.wallHMS.h>=.66&&byId.wallHMS.h<=.70,'the single wall clock is about 2.0–2.2 × .66–.70')
+  assert.ok(byId.deskHM.w>=1.15&&byId.deskHM.w<=1.25&&byId.deskHM.h>=.46&&byId.deskHM.h<=.50,'the desk clock is about 1.2 × .48')
+  assert.equal(byId.wallHMS.x,0,'the single wall HH:MM:SS clock is centred at x=0')
+  assert.equal(byId.wallHMS.tone,'mixed','wall clock: warm-gold HH:MM + mint seconds')
+  assert.equal(byId.deskHM.tone,'gold','desk HH:MM is warm gold')
+  assert.equal(GLASS_SPECS.box.w,.98);assert.equal(GLASS_SPECS.box.h,.40);assert.ok(GLASS_SPECS.box.canvasW>=512)
   // capsules (top tier): geometry kept but no number plate / digits
   assert.ok(vertsIn(room,-6.0,-1.5,2.95,3.5,-4.3,-3.9).length>5000,'left top capsule tier geometry exists')
   assert.ok(vertsIn(room,1.5,6.0,2.95,3.5,-4.3,-3.9).length>5000,'right top capsule tier geometry exists')
   assert.equal(chromaCount(room,0xffe9b0,.008,[-6.05,6.05,2.95,3.45,-4.1,-3.92]),0,'no old brass digits remain in the capsule tier')
-  // static: the 24 box flip faces carry the fixed random list and never follow the live time
-  assert.deepEqual(archFlip.children.map(m=>m.userData.text),archiveClockTimes,'the 24 face planes carry the fixed random HH:MM list')
-  const faceTextsBefore=archFlip.children.map(m=>m.userData.text).join('|')
+  // static: the 24 box glass faces carry the current random list and never follow the live time
+  assert.deepEqual(archGlass.children.map(m=>m.userData.text),archiveClockTimes,'the 24 face planes carry the current random HH:MM list')
+  const faceTextsBefore=archGlass.children.map(m=>m.userData.text).join('|')
   tick(.5,false,false,false);tick(1.5,false,false,false)
-  assert.equal(archFlip.children.map(m=>m.userData.text).join('|'),faceTextsBefore,'archive box flip texts stay fixed (not linked to the clock)')
-  assert.deepEqual(archiveClockTimes,[...archiveClockTimes],'archiveClockTimes is not mutated by ticks')
-  // ten analog wall clocks: the original six + four new, varied sizes
+  assert.equal(archGlass.children.map(m=>m.userData.text).join('|'),faceTextsBefore,'archive box glass texts stay fixed (not linked to the clock)')
+  // ten analog wall clocks: unchanged
   const cl=bankLayout.clocks
   assert.equal(cl.length,10,'ten analog wall clocks')
   assert.deepEqual(cl.slice(0,6),[{x:-4.60,y:4.14,r:.34},{x:-2.92,y:4.18,r:.2},{x:-5.82,y:4.18,r:.16},{x:4.60,y:4.14,r:.34},{x:2.92,y:4.18,r:.2},{x:5.82,y:4.18,r:.16}],'the original six wall clocks are kept')
-  assert.deepEqual(cl.slice(6).map(c=>c.x),[-3.75,3.75,-2.18,2.18],'four new clocks sit either side of the portal; the two small ones moved out to ±2.18 to clear the bigger flip faces')
+  assert.deepEqual(cl.slice(6).map(c=>c.x),[-3.75,3.75,-2.18,2.18],'four new clocks keep their staggered spots (small ones at ±2.18)')
   assert.ok(new Set(cl.map(c=>c.r)).size>=4,'clocks come in several sizes')
   assert.ok(cl.every(c=>c.y>3.7&&c.y<4.5),'all wall clocks hang above the cabinets')
   for(const c of cl)assert.ok(vertsIn(room,c.x-c.r-.07,c.x+c.r+.07,c.y-c.r-.07,c.y+c.r+.07,-4.56,-4.28).length>2000,'clock geometry at '+c.x+','+c.y)
-  // three live numeral clocks: two wall clocks above the portal + one desk clock at the left end
-  const dc=bankLayout.digitalClocks
-  assert.equal(dc.length,3)
-  assert.deepEqual(dc.map(d=>[d.id,d.kind,d.digits,d.seconds]),[['wallHM','wall',4,false],['wallHMS','wall',6,true],['deskHM','desk',4,false]])
-  assert.ok(dc[0].x<0&&dc[1].x>0&&dc.slice(0,2).every(d=>Math.abs(d.x)<1.2),'the two wall flip clocks flank the portal axis')
-  assert.ok(dc[2].x<C_left(),'the desk digital clock is at the left counter end')
-  function C_left(){return bankLayout.counter.x1+2.2}
-  assert.equal(dc[0].color,0xffe08a);assert.equal(dc[1].color,0x9df2d8);assert.equal(dc[2].color,0xffe08a)
-  assert.ok(vertsIn(room,-1.82,-.24,3.95,4.69,-4.47,-4.23).length>500,'wall HH:MM flip-clock case exists')
-  assert.ok(vertsIn(room,-.11,1.83,3.95,4.69,-4.47,-4.23).length>500,'wall HH:MM:SS flip-clock case exists')
-  // bigger wall faces still clear the two small flanking analog clocks (gap > .15 world)
-  assert.ok((-1.03-byId.wallHM.w/2-.07)-(-2.18+.15)>.15,'left wall flip face clears the small analog clock ('+((-1.03-byId.wallHM.w/2-.07)-(-2.18+.15)).toFixed(2)+')')
-  assert.ok((2.18-.15)-(.86+byId.wallHMS.w/2+.07)>.15,'right wall flip face clears the small analog clock ('+((2.18-.15)-(.86+byId.wallHMS.w/2+.07)).toFixed(2)+')')
-  for(const id of ['wallHM','wallHMS','deskHM'])assert.ok(scene.getObjectByName('bank-digital-'+id),'live flip clock '+id+' exists')
+  // the single big centred HH:MM:SS clock keeps a wide clear gap to the ±2.18 analog clocks
+  assert.ok((2.18-.15)-(byId.wallHMS.x+byId.wallHMS.w/2+.04)>.8,'the centred wall clock leaves a wide gap to the ±2.18 analog clocks ('+((2.18-.15)-(byId.wallHMS.x+byId.wallHMS.w/2+.04)).toFixed(2)+')')
+  assert.ok(vertsIn(room,-1.16,1.16,3.93,4.71,-4.47,-4.22).length>500,'centred wall HH:MM:SS glass case exists')
+  for(const id of ['wallHMS','deskHM'])assert.ok(scene.getObjectByName('bank-digital-'+id),'live glass clock '+id+' exists')
+  assert.ok(typeof tick.rerollClocks==='function','the interior tick exposes rerollClocks')
 })
 
 test('the portal centre holds a big local-time analog clock that bobs with 14 floating stars (2.8s, ±.07), while the rim glow and beads still drift',()=>{
@@ -481,28 +491,27 @@ test('the grandfather clock by the owl\'s right runs on local time with three ha
   assert.ok(close(rsec.rotation.z,-clockAngles(rfake).second,1e-6),'reduced motion: second hand still ticks')
 })
 
-test('27 cream flip clocks: the 3 live faces follow device local time every second, the 24 box faces stay fixed, and Node builds without a canvas',()=>{
-  // ---- metadata / font / sizes for all 27 cream flip clocks ----
+test('26 ink-glass clocks: the 2 live faces follow device local time every second, the 24 box faces stay fixed, and Node builds without a canvas',()=>{
+  // ---- metadata / font / colours / sizes for all 26 ink-glass clocks ----
   assert.equal(typeof document,'undefined','Node test env has no document; the build must not depend on a browser canvas')
-  assert.equal(FLIP_CLOCKS,'cream-flip')
-  assert.ok(FLIP_FONT.includes('Arial Rounded MT Bold')&&FLIP_FONT.includes('sans-serif'),'bold rounded system font stack')
-  assert.equal(FLIP_CLOCK_STYLE.font,FLIP_FONT)
-  assert.equal(FLIP_CLOCK_STYLE.ink,'#3a281b');assert.ok(FLIP_CLOCK_STYLE.card.startsWith('#'))
-  const allSpecs=bankLayout.flipClocks
-  assert.equal(allSpecs.length,27,'bankLayout.flipClocks lists 27 cream flip clocks')
-  assert.equal(allSpecs.filter(f=>f.live).length,3)
+  assert.equal(GLASS_CLOCKS,'ink-glass')
+  assert.ok(GLASS_FONT.includes('Arial Rounded MT Bold')&&GLASS_FONT.includes('sans-serif'),'bold rounded system font stack')
+  assert.equal(GLASS_STYLE.font,GLASS_FONT)
+  assert.equal(GLASS_COLORS.gold,'#ffe2a0');assert.equal(GLASS_COLORS.mint,'#b8f3dc');assert.equal(GLASS_COLORS.colon,'#f6d488')
+  assert.equal(GLASS_COLORS.glass,'#0b1e1b');assert.equal(GLASS_COLORS.wood,'#3a261b');assert.equal(GLASS_COLORS.brass,'#c99c55')
+  const allSpecs=bankLayout.glassClocks
+  assert.equal(allSpecs.length,26,'bankLayout.glassClocks lists 26 ink-glass clocks')
+  assert.equal(allSpecs.filter(f=>f.live).length,2)
   assert.equal(allSpecs.filter(f=>!f.live).length,24)
-  for(const f of allSpecs){
-    assertFlipMeta(f,f.id)
-    assert.equal(f.digits,f.seconds?6:4)
-    assert.equal(f.w,f.kind==='box'?FLIP_SPECS.box.w:(f.id==='wallHM'?FLIP_SPECS.wallHM.w:f.id==='wallHMS'?FLIP_SPECS.wallHMS.w:FLIP_SPECS.deskHM.w))
-  }
+  for(const f of allSpecs){assertGlassMeta(f,f.id);assert.equal(f.digits,f.seconds?6:4)}
+  assert.deepEqual(allSpecs.filter(f=>f.live).map(f=>f.id),['wallHMS','deskHM'])
   const staticSpec=allSpecs.filter(f=>!f.live)
   for(const f of staticSpec){
-    assert.equal(f.w,.92);assert.equal(f.h,.36);assert.equal(f.canvasW,384);assert.equal(f.canvasH,150)
-    assert.ok(archiveClockTimes.includes(f.text),'static flip text is one of the fixed random times')
+    assert.equal(f.w,.98);assert.equal(f.h,.40);assert.equal(f.canvasW,512);assert.equal(f.canvasH,209)
+    assert.ok(archiveClockTimes.includes(f.text),'static glass text is one of the current random times')
   }
-  assert.deepEqual(staticSpec.map(f=>f.text),archiveClockTimes,'static flip metadata is in the fixed reading order')
+  assert.deepEqual(staticSpec.map(f=>f.text),archiveClockTimes,'static glass metadata is in the fixed reading order')
+  assert.deepEqual(allSpecs.filter(f=>f.live).map(f=>[f.id,f.tone]),[['wallHMS','mixed'],['deskHM','gold']])
 
   let fake=new Date(2026,11,18,9,7,5)
   const scene=new T.Scene()
@@ -511,16 +520,15 @@ test('27 cream flip clocks: the 3 live faces follow device local time every seco
   const room=scene.getObjectByName('star-bank')
   // the build seeds the current local time immediately, before any tick
   const seeded=new T.Scene();buildStarBankInterior(seeded,{reducedMotion:true,now:()=>new Date(2026,11,18,9,7,5)})
-  assert.equal(flipText(seeded,'wallHM'),'09:07');assert.equal(flipText(seeded,'wallHMS'),'09:07:05');assert.equal(flipText(seeded,'deskHM'),'09:07')
-  // text is exposed on group.userData.text, mesh.userData.text and room.userData.flipClocks
-  assert.equal(flipText(scene,'wallHM'),'09:07','wall HH:MM shows local time')
-  assert.equal(flipText(scene,'wallHMS'),'09:07:05','wall HH:MM:SS shows local time')
-  assert.equal(flipText(scene,'deskHM'),'09:07','desk HH:MM shows local time')
+  assert.equal(glassText(seeded,'wallHMS'),'09:07:05');assert.equal(glassText(seeded,'deskHM'),'09:07')
+  // text is exposed on group.userData.text, mesh.userData.text and room.userData.glassClocks
+  assert.equal(glassText(scene,'wallHMS'),'09:07:05','centred wall HH:MM:SS shows local time')
+  assert.equal(glassText(scene,'deskHM'),'09:07','desk HH:MM shows local time')
   assert.deepEqual(tick.clockText(),{hm:'09:07',hms:'09:07:05'})
-  for(const id of ['wallHM','wallHMS','deskHM']){
-    const g=flipGroup(scene,id),m=g.children[0],entry=room.userData.flipClocks.find(f=>f.id===id)
+  for(const id of ['wallHMS','deskHM']){
+    const g=glassGroup(scene,id),m=g.children[0],entry=room.userData.glassClocks.find(f=>f.id===id)
     assert.equal(m.userData.text,g.userData.text,'mesh mirrors group text')
-    assert.equal(entry.text,g.userData.text,'room flip list mirrors group text')
+    assert.equal(entry.text,g.userData.text,'room glass list mirrors group text')
     assert.equal(entry.live,true)
     assert.equal(g.userData.canvas,false,'Node build did not create a canvas');assert.equal(g.userData.fallback,true)
     assert.ok(m.material.map.isDataTexture,'Node fallback material uses a DataTexture, not a canvas')
@@ -531,43 +539,39 @@ test('27 cream flip clocks: the 3 live faces follow device local time every seco
     assert.ok(Math.abs(m.position.z-d.z)<1e-9)
     assert.ok(g.userData.canvasW>=512,'high-res canvas width metadata')
   }
-  // +1 s: only the seconds display changes; HM clocks are unchanged
+  // +1 s: the wall HH:MM:SS advances; the desk HH:MM is unchanged
   fake=new Date(2026,11,18,9,7,6);tick(1,false,false,false)
-  assert.equal(flipText(scene,'wallHMS'),'09:07:06')
-  assert.equal(flipText(scene,'wallHM'),'09:07')
-  assert.equal(flipText(scene,'deskHM'),'09:07')
-  assert.equal(room.userData.flipClocks.find(f=>f.id==='wallHMS').text,'09:07:06','room flip list text advances')
+  assert.equal(glassText(scene,'wallHMS'),'09:07:06')
+  assert.equal(glassText(scene,'deskHM'),'09:07')
+  assert.equal(room.userData.glassClocks.find(f=>f.id==='wallHMS').text,'09:07:06','room glass list text advances')
   // the 24 static box faces are untouched by the live ticks
-  assert.deepEqual(scene.getObjectByName('bank-flip-archive').children.map(m=>m.userData.text),archiveClockTimes,'static box faces stay fixed after live ticks')
-  // minute + hour rollover
+  assert.deepEqual(scene.getObjectByName('bank-glass-archive').children.map(m=>m.userData.text),archiveClockTimes,'static box faces stay fixed after live ticks')
+  // minute + hour + midnight rollovers
   fake=new Date(2026,11,18,10,58,0);tick(2,false,false,false)
-  assert.equal(flipText(scene,'wallHM'),'10:58')
-  assert.equal(flipText(scene,'wallHMS'),'10:58:00')
-  assert.equal(flipText(scene,'deskHM'),'10:58')
+  assert.equal(glassText(scene,'wallHMS'),'10:58:00')
+  assert.equal(glassText(scene,'deskHM'),'10:58')
   fake=new Date(2026,11,18,23,59,59);tick(3,false,false,1)
-  assert.equal(flipText(scene,'wallHM'),'23:59')
-  assert.equal(flipText(scene,'wallHMS'),'23:59:59')
+  assert.equal(glassText(scene,'wallHMS'),'23:59:59')
   fake=new Date(2026,11,19,0,0,0);tick(4,false,false,1)
-  assert.equal(flipText(scene,'wallHM'),'00:00','midnight rolls over correctly')
-  assert.equal(flipText(scene,'wallHMS'),'00:00:00')
+  assert.equal(glassText(scene,'wallHMS'),'00:00:00','midnight rolls over correctly')
+  assert.equal(glassText(scene,'deskHM'),'00:00')
   fake=new Date(2026,11,18,15,30,45);tick(5,false,false,false)
-  assert.equal(flipText(scene,'wallHM'),'15:30')
-  assert.equal(flipText(scene,'wallHMS'),'15:30:45')
-  assert.equal(flipText(scene,'deskHM'),'15:30')
+  assert.equal(glassText(scene,'wallHMS'),'15:30:45')
+  assert.equal(glassText(scene,'deskHM'),'15:30')
   assert.deepEqual(tick.clockText(),{hm:'15:30',hms:'15:30:45'})
   // repeated ticks inside the same second do not change the text
   tick(5.2,false,false,false);tick(5.6,false,false,false)
-  assert.equal(flipText(scene,'wallHMS'),'15:30:45')
-  // reduced motion: the flip text still ticks with local time
+  assert.equal(glassText(scene,'wallHMS'),'15:30:45')
+  // reduced motion: the glass clocks still tick with local time
   let rfake=new Date(2026,11,18,8,4,9)
   const rs=new T.Scene()
   const rt=buildStarBankInterior(rs,{reducedMotion:true,now:()=>rfake})
   rt(0,false,false,false)
-  assert.equal(flipText(rs,'wallHM'),'08:04')
-  assert.equal(flipText(rs,'wallHMS'),'08:04:09')
+  assert.equal(glassText(rs,'wallHMS'),'08:04:09')
+  assert.equal(glassText(rs,'deskHM'),'08:04')
   rfake=new Date(2026,11,18,8,4,10);rt(1,false,false,0.5)
-  assert.equal(flipText(rs,'wallHMS'),'08:04:10','reduced motion: flip-clock seconds still tick')
-  assert.equal(flipText(rs,'wallHM'),'08:04')
+  assert.equal(glassText(rs,'wallHMS'),'08:04:10','reduced motion: glass-clock seconds still tick')
+  assert.equal(glassText(rs,'deskHM'),'08:04')
   // default (no opts.now) uses the real device local time
   const before=clockStrings(new Date())
   const sc2=new T.Scene()
@@ -575,13 +579,144 @@ test('27 cream flip clocks: the 3 live faces follow device local time every seco
   t2(0,false,false,false)
   const after=clockStrings(new Date())
   const got=t2.clockText()
-  assert.ok(got.hms===before.hms||got.hms===after.hms,'default flip clocks read the live device clock')
-  assert.ok(flipText(sc2,'wallHMS')===before.hms||flipText(sc2,'wallHMS')===after.hms,'the visible flip text matches the real local time')
-  assert.ok(flipText(sc2,'wallHM')===before.hm||flipText(sc2,'wallHM')===after.hm)
+  assert.ok(got.hms===before.hms||got.hms===after.hms,'default glass clocks read the live device clock')
+  assert.ok(glassText(sc2,'wallHMS')===before.hms||glassText(sc2,'wallHMS')===after.hms,'the visible glass text matches the real local time')
+  assert.ok(glassText(sc2,'deskHM')===before.hm||glassText(sc2,'deskHM')===after.hm)
+})
+
+test('pickBoxTimes builds 24 unique valid HH:MM strings, skips the excluded minute and never repeats the previous set',()=>{
+  const prev=Array.from({length:24},(_,i)=>minutesToHM((i*37+5)%1440))
+  let seed=7
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  const a=pickBoxTimes(prev,'09:07',rnd)
+  assert.equal(a.length,24)
+  assert.equal(new Set(a).size,24,'24 unique times')
+  assert.ok(a.every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)),'all strings are valid 24h HH:MM')
+  assert.ok(!a.includes('09:07'),'never picks the excluded current minute')
+  assert.notDeepEqual([...a].sort(),[...prev].sort(),'set differs from the previous set')
+  const b=pickBoxTimes(a,'09:07',rnd)
+  assert.equal(new Set(b).size,24)
+  assert.notDeepEqual([...b].sort(),[...a].sort(),'each call differs from the immediately previous set')
+  // degenerate (constant) random source still yields a valid, different, unique set
+  const c=pickBoxTimes(a,'09:07',()=>0.5)
+  assert.equal(c.length,24);assert.equal(new Set(c).size,24)
+  assert.ok(!c.includes('09:07'))
+  assert.notDeepEqual([...c].sort(),[...a].sort(),'fallback set differs from the previous set')
+})
+
+test('rerollClocks gives 24 fresh unique HH:MM glass clocks, updates every text metadata surface, and leaves the live clocks alone',()=>{
+  let fake=new Date(2026,11,18,9,7,5)
+  let seed=0xC0FFEE
+  const rng=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+  const scene=new T.Scene()
+  const tick=buildStarBankInterior(scene,{reducedMotion:false,now:()=>fake,random:rng})
+  tick(0,false,false,false)
+  const room=scene.getObjectByName('star-bank')
+  const archGlass=scene.getObjectByName('bank-glass-archive')
+  const times=()=>bankLayout.archive.boxClocks.map(c=>c.time)
+  const initial=times()
+  assert.equal(initial.length,24);assert.equal(new Set(initial).size,24)
+  assert.ok(initial.every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)))
+  assert.ok(!initial.includes('09:07'),'no archive box shows the excluded current local minute')
+  assert.deepEqual(initial,archiveClockTimes)
+  const liveBefore=[glassText(scene,'wallHMS'),glassText(scene,'deskHM')]
+  const next=tick.rerollClocks(rng)
+  assert.equal(next.length,24)
+  assert.equal(new Set(next).size,24,'24 unique times after reroll')
+  assert.ok(next.every(t=>/^([01]\d|2[0-3]):[0-5]\d$/.test(t)),'rerolled set is valid 24h HH:MM')
+  assert.ok(!next.includes('09:07'),'rerolled set also avoids the current local minute')
+  assert.notDeepEqual([...next].sort(),[...initial].sort(),'the rerolled set differs from the previous set')
+  // every metadata surface follows the new set
+  assert.deepEqual(times(),next,'bankLayout.archive.boxClocks times updated')
+  assert.deepEqual(archiveClockTimes,next,'archiveClockTimes updated in place')
+  assert.deepEqual(archGlass.children.map(m=>m.userData.text),next,'mesh.userData.text updated')
+  assert.deepEqual(room.userData.glassClocks.filter(f=>f.kind==='box').map(f=>f.text),next,'room.userData.glassClocks updated')
+  assert.deepEqual(bankLayout.glassClocks.filter(f=>f.kind==='box').map(f=>f.text),next,'bankLayout.glassClocks updated')
+  assert.ok(bankView().includes('data-glass-clocks="'+next.join(',')+'"'),'bankView exposes the new archive times for e2e')
+  // live clocks are untouched by the reroll
+  assert.equal(glassText(scene,'wallHMS'),liveBefore[0]);assert.equal(glassText(scene,'deskHM'),liveBefore[1])
+  // ticks between rerolls keep the new box times; the live clock still advances with fake now
+  tick(1.0,false,false,false)
+  assert.deepEqual(times(),next,'archive times stay fixed between rerolls')
+  fake=new Date(2026,11,18,9,7,6);tick(2.0,false,false,false)
+  assert.equal(glassText(scene,'wallHMS'),'09:07:06')
+  assert.equal(glassText(scene,'deskHM'),'09:07')
+  // a second reroll (default opts.random source) gives yet another unique set
+  const again=tick.rerollClocks()
+  assert.equal(again.length,24);assert.equal(new Set(again).size,24)
+  assert.notDeepEqual([...again].sort(),[...next].sort(),'second reroll also changes the set')
+  assert.deepEqual(times(),again)
+  // opts.random injection: a seeded random source drives tick.rerollClocks() deterministically
+  const mkRng=()=>{let sd=99;return ()=>{sd=(sd*1664525+1013904223)>>>0;return sd/4294967296}}
+  const prevForInj=times()
+  const expected=pickBoxTimes(prevForInj,'09:07',mkRng())
+  assert.deepEqual(pickBoxTimes(prevForInj,'09:07',mkRng()),expected,'same seed + same previous set → same set')
+  const injScene=new T.Scene()
+  const injTick=buildStarBankInterior(injScene,{reducedMotion:true,now:()=>new Date(2026,11,18,9,7,5),random:mkRng()})
+  const injected=injTick.rerollClocks()
+  assert.deepEqual(injected,expected,'opts.random drives rerollClocks() deterministically')
+  assert.deepEqual(times(),expected)
+  assert.equal(new Set(injected).size,24)
+  assert.notDeepEqual([...injected].sort(),[...prevForInj].sort())
+  // degenerate (constant) random source: still a valid unique set different from the previous one
+  const prev=times()
+  const fallback=tick.rerollClocks(()=>0.5)
+  assert.equal(fallback.length,24);assert.equal(new Set(fallback).size,24)
+  assert.ok(!fallback.includes('09:07'))
+  assert.notDeepEqual([...fallback].sort(),[...prev].sort(),'constant random still yields a different valid set')
+})
+
+test('the bank entry gate fires exactly on entering room bank (first entry, re-entry, after another room) and never for in-room panel toggles / night / redraws',()=>{
+  const gate=createBankEntryGate()
+  assert.equal(gate.room,null)
+  assert.equal(gate.enter(null,'bank'),false,'state=null is a leave, never a trigger')
+  assert.equal(gate.enter({},'bank'),true,'first real entry into room bank fires')
+  assert.equal(gate.room,'bank')
+  // in the bank: opening the owl/tasks/achievement/lock panels, closing them again,
+  // night updates, redraw() and commit() all call setHome with the same room → no trigger.
+  for(let i=0;i<8;i++)assert.equal(gate.enter({},'bank'),false,'staying in room bank does not fire (panel open/close/night/redraw)')
+  assert.equal(gate.room,'bank')
+  assert.equal(gate.enter(null,'bank'),false,'leaving to the island resets the gate')
+  assert.equal(gate.room,null)
+  assert.equal(gate.enter({},'bank'),true,'re-entering the bank fires again')
+  assert.equal(gate.enter({},'bank'),false)
+  // leaving to another room then entering bank directly also fires exactly once
+  assert.equal(gate.enter(null,'bank'),false)
+  assert.equal(gate.enter({},'home'),false,'entering another room never fires the bank hook')
+  assert.equal(gate.enter({},'home'),false)
+  assert.equal(gate.enter({},'bank'),true,'bank after another room fires once')
+  for(let i=0;i<3;i++)assert.equal(gate.enter({},'bank'),false)
+})
+
+test('world.setHome and home.rerollBankClocks wire the entry gate to tick.rerollClocks (source + gate sequence)',()=>{
+  const worldSrc=readFileSync(new URL('../src/world.js',import.meta.url),'utf8')
+  assert.ok(worldSrc.includes('const bankEntryGate=createBankEntryGate()'),'world tracks the entered room with the gate')
+  assert.ok(worldSrc.includes('if(bankEntryGate.enter(state,room))inside.rerollBankClocks?.()'),'setHome calls rerollBankClocks only when entering room bank')
+  assert.ok(worldSrc.includes('bankEntryGate.enter(null,room)'),'leaving (state=null) resets the gate')
+  const homeSrc=readFileSync(new URL('../src/home.js',import.meta.url),'utf8')
+  assert.ok(homeSrc.includes('rerollBankClocks(){if(bank)tick?.rerollClocks?.()}'),'home exposes rerollBankClocks forwarding to tick.rerollClocks (bank only)')
+  assert.ok(homeSrc.includes('wakeOwl(){if(bank)tick?.wakeOwl?.()},rerollBankClocks(){if(bank)tick?.rerollClocks?.()}'),'rerollBankClocks is part of the returned home API')
+  // mirror the real sequence of setHome calls through the exported gate
+  const gate=createBankEntryGate();let rerolls=0
+  const setHome=(state,room)=>{if(gate.enter(state,room))rerolls++}
+  setHome(null,'bank')                 // still on the island (leave path)
+  setHome({},'bank')                   // door:bank → first entry
+  setHome({},'bank')                   // open owl panel (starTasks) — same room
+  setHome({},'bank')                   // open achievements (starBank) — same room
+  setHome({},'bank')                   // task lock page — same room
+  setHome({},'bank')                   // close panel back to room bank — same room
+  setHome({},'bank')                   // commit()/redraw()/night update — same room
+  assert.equal(rerolls,1,'exactly one reroll for the first bank visit')
+  setHome(null,'bank')                 // outside → island
+  setHome({},'bank')                   // re-enter
+  assert.equal(rerolls,2,'a second visit rerolls once more')
+  setHome({},'bank');setHome({},'bank')
+  assert.equal(rerolls,2,'in-bank panels never add rerolls')
 })
 
 test('bankView keeps the agreed action order / labels / aria, and its three hotspots never overlap and cover the whole visible owl plus both counter stands at 1280×800 and 390×844',()=>{
   const html=bankView()
+  assert.ok(html.includes('data-glass-clocks="'+bankLayout.archive.boxClocks.map(c=>c.time).join(',')+'"'),'bankView exposes the current archive-box times for e2e (invisible data attribute)')
   assert.deepEqual([...html.matchAll(/data-act="([^"]+)"/g)].map(m=>m[1]),
     ['starBank:owl','starBank:tasks','starBank:achievements','outside'],'the three agreed actions + exit, in order')
   const visible=html.replace(/<style>[\s\S]*?<\/style>/g,'')

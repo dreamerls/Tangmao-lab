@@ -264,5 +264,5 @@ export function makeHome(lights,disposeModel,room='home'){
     if(room==='home')updateTags()
     renderer.render(scene,cam)
   }
-  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5},wakeOwl(){if(bank)tick?.wakeOwl?.()}}
+  return {refreshPlayer,sync,draw,walk,petAt,pat,greet(){helloAt=now},cheer(){cheerUntil=now+1.5},wakeOwl(){if(bank)tick?.wakeOwl?.()},rerollBankClocks(){if(bank)tick?.rerollClocks?.()}}
 }

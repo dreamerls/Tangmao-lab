@@ -81,6 +81,24 @@ function butterfly(scene,color){
     wings[0].rotation.z=-.6-.755*Math.sin(15*t);wings[1].rotation.z=-wings[0].rotation.z
   }
 }
+// Tracks which indoor room is currently entered. `enter(state,room)` returns true
+// exactly on the transition into room==='bank' (including the very first entry and
+// any re-entry after state=null); repeated calls that keep the same room — opening
+// / closing bank panels, switching task/achievement/lock pages, night updates or
+// redraw() — return false. Leaving (state=null) resets the tracker.
+export function createBankEntryGate(){
+  let insideRoom=null
+  return {
+    enter(state,room){
+      if(!state){insideRoom=null;return false}
+      const entering=insideRoom!==room
+      insideRoom=room
+      return entering&&room==='bank'
+    },
+    get room(){return insideRoom}
+  }
+}
+
 export function makeWorld({canvas,onTap,onMove,onReady}) {
   let sin=Math.sin(deg),cos=Math.cos(deg)
   const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'low-power'})
@@ -117,6 +135,7 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
     sky.groundColor.copy(groundDay).lerp(violet,dark)
   }
   let inside=null
+  const bankEntryGate=createBankEntryGate()
   const rooms=new Map()
   function setHome(state,night,room){
     if(!state){
@@ -129,11 +148,17 @@ export function makeWorld({canvas,onTap,onMove,onReady}) {
         helloAt=waitUntil=-Infinity
       }
       inside=null
+      bankEntryGate.enter(null,room)
       return
     }
     if(!rooms.has(room))rooms.set(room,makeHome(lights,disposeModel,room))
     inside=rooms.get(room)
     inside.sync(state,night)
+    // Every *real* entry into the bank interior (from the island, another room, or
+    // after leaving via state=null) rerolls the 24 archive-box clocks exactly once.
+    // Staying in room='bank' — opening/closing panels, task/achievement pages, the
+    // lock page, night updates or redraw() — is the same room and never rerolls.
+    if(bankEntryGate.enter(state,room))inside.rerollBankClocks?.()
   }
   const clock=island(scene)
   const starBank=buildStarBank(scene)

@@ -6,8 +6,9 @@
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果、实现事实与差异见第 6 节
 > 2026-12-18 室内第二轮修订：见 `docs/requirements/REQ-20261218-star-bank-interior-v2.md`；本文件 §6 中室内布局/灯光/奖章/储蓄罐/喙/星徽等为第一轮历史记录，实际以新 REQ 与当前源码为准（外部地形/建筑部分仍有效）。
 > 2026-12-18 第三轮“时间档案室”修订：见 `docs/requirements/REQ-20261218-star-bank-archive-room.md`；室内（无窗档案室/居中柜台/8 件摆台/领结翼羽）、星光语音（全部关闭）、剩余时间加号与 GM 口令均以第三轮 REQ 与当前源码为准，本文件 §6 相关旧描述仅作历史；外部东岸/建筑/屋顶仍有效。
-> 2026-12-18 第四轮“钟表大厅”修订：见 `docs/requirements/REQ-20261218-star-bank-clock-hall.md`；猫头鹰无领结/`.80`、通长深棕柜台与完全分隔、10 挂钟 + 3 本地时间数字钟 + 摆钟 + 传送门钟 + 24 随机盒钟、GM 清时长均以第四轮为准；当前全量 **512 / 36**。
+> 2026-12-18 第四轮“钟表大厅”修订：见 `docs/requirements/REQ-20261218-star-bank-clock-hall.md`；猫头鹰无领结/`.80`、通长深棕柜台与完全分隔、10 挂钟 + 3 本地时间数字钟 + 摆钟 + 传送门钟 + 24 随机盒钟、GM 清时长均以第四轮为准；第四轮时全量 **512 / 36**。
 > 2026-12-18 第五轮数字钟“奶油翻页款”改版：见 `docs/requirements/REQ-20261218-star-bank-flip-clocks.md`；27 个数字钟全部换奶油翻页 CanvasTexture（无七段几何，尺寸放大），当前全量仍 **512 / 36**。
+> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”：见 `docs/requirements/REQ-20261218-star-bank-glass-clocks.md`；当前 26 个 ink-glass 玻璃钟/入店随机/全量 **516 / 36** 以第六轮为准。
 > 风险等级：L3（东岸海岸线/可行走区域改造 + 银行建筑与室内视觉重做）
 > 关联：`REQ-20261217-star-bank.md`（主需求）、`docs/03-视觉风格约束.md` §10、`docs/01-功能描述文档.md` §11、`docs/08-测试与验收.md`
 
@@ -97,7 +98,7 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | 第一轮 **495 项 / 35 文件** → 第二轮 **496 / 35** → 第三轮 **506 / 36** → **第四轮“钟表大厅”后 512 / 36**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；以实际 `npm test` 为准，见 `REQ-20261218-star-bank-clock-hall.md` §6）。 |
+| 自动化测试 | 第一轮 **495 项 / 35 文件** → 第二轮 **496 / 35** → 第三轮 **506 / 36** → **第四轮“钟表大厅”后 512 / 36**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；第四轮时；**第六轮后 516/36**，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2）。 |
 | 构建 | 眼周改为奶油色 `0xffe6bd` 后，Lead 重跑 `npm test`（495→496→506→**512/512**）与 `npm run build`、`npm run build:site`，均成功；第一轮产物 `dist/index.html` 约 1.64 MB、`play/index.html` 约 1.42 MB；第四轮最新构建 1,665,259 B / 1,443,247 B，见 `REQ-20261218-star-bank-clock-hall.md` §6.2。产物含 `star-bank-roof`/`star-bank-sky`/`owl-eye-rim` 与新眼周色，说明构建已包含新屋顶/室内/奶油色眼周。 |
 | 截图 | `/tmp/star-v2-exterior/`：`01-map-1280x800.png`、`02-bank-arrival-1280x800.png`、`03-bank-front-left-1280x800.png`、`04-bank-east-cape-1280x800.png`、`05-bank-night-1280x800.png`、`06-map-390x844.png`、`07-bank-arrival-390x844.png`；`/tmp/star-v2-interior/`：`1280x800-day.png`、`1280x800-night.png`、`390x844-day.png`、`390x844-night.png`、`window-closeup-1280.png`、`taskboard-closeup-1280.png`、`owl-day-doze-1280.png`、`owl-night-awake-1280.png`、`owl-night-blink-1280.png`、`ext-window-owl-awake.png` 等。眼周改色后 Lead 补拍 `/tmp/star-v2-lead/night-owl-wake-1280.png`（及局部 `night-owl-wake-crop2.png`），并在最新静态构建上复验地图→到店→进门→三处热点（任务/成就/猫头鹰）→出门，页面错误 0。截图均为验收临时产物，未纳入仓库。 |
 | 开发服务 | 验收曾用临时 Vite/静态服务（`/tmp/star-v2-interior/vite-5175.log`、`/tmp/star-v2-exterior/http.log`）；当前用最新构建在 5175 静态服务复验，并重启 5173 Vite 开发服务供用户刷新验收。 |
