@@ -52,7 +52,7 @@
 
 ## 5. 验证与证据
 
-- 全量 `npm test`：**536/536 通过、37 个文件**（`/tmp/star-v9-buttons/test.log`）；`node --test test/starBankInteriorRevision.test.js` 16/16。
+- 全量 `npm test`：**539/539 通过、37 个文件**（`/tmp/star-v9-buttons/test.log`）；`node --test test/starBankInteriorRevision.test.js` 16/16。
 - `npm run build` 成功：`dist/index.html` 1,684.01 kB（gzip 651.24 kB）；`npm run build:site` 成功：`play/index.html` 1,462.00 kB（gzip 483.76 kB）；日志 `/tmp/star-v9-buttons/build*.log`。
 - 真实 5173 源码页 DOM 测量：`/tmp/star-v9-buttons/after-1280.txt`、`after-390.txt`、`measure.mjs`；截图：`/tmp/star-v9-buttons/home-1280x800.png`、`home-390x844.png`、`bank-1280x800.png`、`bank-390x844.png`。
 - 点击/流程 e2e：`/tmp/star-v9-buttons/e2e-1280.log`、`e2e-390.log`（`verify8.mjs`，`errors=[]`，按钮与沙漏两入口 `section='ledger'`，tasks/lock/achievements 正常）。
@@ -61,3 +61,10 @@
 ## 6. 确认记录
 
 - 2026-12-19：Lead 输出实测与调整确认单（以可见胶囊为准、同高同款、宽度随文字、热区 ≥44）；用户回复 **“确认”**。按本文件实施。
+
+### 7. 后续（2026-12-19）：三按钮顶端对齐
+
+- 追加需求与实施见 `REQ-20261219-voice-fix-and-button-top-align.md`：在保持本文件胶囊尺寸不变的前提下，三颗可见胶囊顶端统一为 1280 y≈472.4、390 y≈437.0–437.1。
+- 1280：`.spot-ledger` 热区上移 → `[313.8,430.4,110.3,48]`；390：`.spot-ledger` 上移并向左平移 → `[10.5,409.6,94.1,44]`，三胶囊 x 15–100.1 / 106.5–191.6 / 198.4–283.5。
+- 390 端 ledger 与 hourglass 热区有重叠，但两者同为 `starBank:ledger` 动作；其余热区/标签不重叠。本文件 §4 中调整前的 hotzone/top 数字作为历史记录保留；当前以新 REQ 为准。
+- 复测：`npm test` 539/539、37 files；`build`/`build:site` 成功（`/tmp/star-v10-final/`）。

@@ -3,6 +3,14 @@ let sound = true, music = false, unlocked = false
 let context, effectsBus, musicBus, musicTimer
 let musicScene='intro',trackBus=null
 let narration, stopWaiting
+// macOS Chromium's speech service can wedge for the whole browser process if
+// cancel() is followed by speak() in the same tick. Keep a short gap between
+// interrupting an utterance and starting the next one; a token makes only the
+// newest prompt survive when several arrives during that gap.
+export const SPEECH_CANCEL_COOLDOWN_MS = 120
+export const SPEECH_VOICE_WAIT_MS = 3000
+let lastCancelAt = 0
+let speechToken = 0
 let nextStep = 0, step = 0, lastTap = -1
 
 const hidden = () => !!globalThis.document?.hidden
@@ -311,10 +319,12 @@ function localVoice(synth){
 
 export function hush(){
   stopWaiting?.()
+  speechToken++
   if(!narration)return
   const old=narration
   narration=null
   clearTimeout(old.timer)
+  lastCancelAt=Date.now()
   try{old.synth.cancel()}catch{}
   mix()
 }
@@ -326,6 +336,15 @@ export async function say(text){
   if(!context||context.state!=='running')unlockAudio()
   if(phrase==='海之歌'){play('seaSong');return}
   hush()
+  const token=speechToken
+  // If hush() cancelled in this tick — here or in show() — give the macOS
+  // speech service a breath before speak(). Any newer say()/hush() bumps the
+  // token and makes this deferred call a no-op.
+  const sinceCancel=lastCancelAt?Date.now()-lastCancelAt:Infinity
+  if(sinceCancel<SPEECH_CANCEL_COOLDOWN_MS){
+    await new Promise(resolve=>setTimeout(resolve,SPEECH_CANCEL_COOLDOWN_MS-sinceCancel))
+    if(token!==speechToken||!sound||hidden())return
+  }
 
   // Never let the platform choose its default voice: it may be a network service.
   // Some browsers publish the voice list asynchronously after the first tap.
@@ -333,6 +352,7 @@ export async function say(text){
     const synth=globalThis.speechSynthesis,Utterance=globalThis.SpeechSynthesisUtterance
     if(!synth?.getVoices||!Utterance)return
     function attempt(){
+      if(token!==speechToken||!sound||hidden())return false
       const voice=localVoice(synth)
       if(!voice)return false
       stopWaiting?.()
@@ -355,12 +375,15 @@ export async function say(text){
       current.timer=setTimeout(()=>{
         if(narration===current)hush()
       },Math.max(9000,phrase.length*700))
+      // Clear an externally paused global queue (we never call pause()
+      // ourselves — on macOS Chromium that is the other process-wide wedge).
+      try{ if(synth.paused&&typeof synth.resume==='function')synth.resume() }catch{}
       synth.speak(utterance)
       return true
     }
     if(attempt()||!synth.addEventListener)return
     const ready=()=>{
-      if(stopWaiting!==cancel||!sound||hidden())return
+      if(stopWaiting!==cancel||token!==speechToken||!sound||hidden())return
       try{attempt()}catch{hush()}
     }
     const cancel=()=>{
@@ -369,7 +392,7 @@ export async function say(text){
       clearTimeout(timeout)
       synth.removeEventListener('voiceschanged',ready)
     }
-    const timeout=setTimeout(cancel,1400)
+    const timeout=setTimeout(cancel,SPEECH_VOICE_WAIT_MS)
     stopWaiting=cancel
     synth.addEventListener('voiceschanged',ready)
   }catch{hush()}

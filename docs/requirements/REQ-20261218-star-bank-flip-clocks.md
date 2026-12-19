@@ -4,8 +4,8 @@
 > 提出人：用户（验收第四轮钟表大厅后反馈）
 > 需求状态：已确认（2026-12-18，用户回复“确认，用奶油翻页款”）
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 4 节
-> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”改版：见 `REQ-20261218-star-bank-glass-clocks.md`；**本文件记录的奶油翻页款/27 钟/固定随机/旧尺寸坐标与亮度已被取代，仅作历史**；当前数字钟与入店随机以第六轮 REQ 与当前源码为准，测试 **536/37**。
-> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**536/37**；本文件旧默认/旧交互/旧名称仅作历史。
+> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”改版：见 `REQ-20261218-star-bank-glass-clocks.md`；**本文件记录的奶油翻页款/27 钟/固定随机/旧尺寸坐标与亮度已被取代，仅作历史**；当前数字钟与入店随机以第六轮 REQ 与当前源码为准，测试 **539/37**。
+> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**539/37**；本文件旧默认/旧交互/旧名称仅作历史。
 > 风险等级：L1（纯数字钟视觉与字形修复；不改时间逻辑、布局、规则与存档）
 > 关联：`REQ-20261218-star-bank-clock-hall.md`、`docs/03` §10、`docs/08`
 
@@ -50,7 +50,7 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | `npm test`：**512 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`test/starBankInteriorRevision.test.js` **11/11**（数字钟断言重写：27 项 cream-flip 元数据/无七段残留/新尺寸与新坐标/3 live 文本与 `opts.now` 假时钟/跨分钟跨午夜/24 盒静态/`reduced-motion` 仍走/Node DataTexture fallback；并保留钟表大厅/柜台/摆钟/传送门钟/猫头鹰/热区/光照）。第五轮时测试数 512/36、无新增文件；第六轮后 516/36（`starBankInteriorRevision` 15）；2026-12-19 后 536/37，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2。 |
+| 自动化测试 | `npm test`：**512 项全部通过、36 个测试文件**（2026-12-18 实跑，Node 24.19.0）；`test/starBankInteriorRevision.test.js` **11/11**（数字钟断言重写：27 项 cream-flip 元数据/无七段残留/新尺寸与新坐标/3 live 文本与 `opts.now` 假时钟/跨分钟跨午夜/24 盒静态/`reduced-motion` 仍走/Node DataTexture fallback；并保留钟表大厅/柜台/摆钟/传送门钟/猫头鹰/热区/光照）。第五轮时测试数 512/36、无新增文件；第六轮后 516/36（`starBankInteriorRevision` 15）；2026-12-19 后 539/37，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2。 |
 | 构建 | `npm run build` 成功：`/tmp/star-v6-interior/build.log`（Vite 7.3.8，102 modules，1.25s，**1,669.25 kB**，gzip 647.02 kB）；`npm run build:site` 成功：`build-site.log`（1.24s，**1,447.24 kB**，gzip 479.30 kB + manifest/4 图标）；仓库最新 `dist/index.html` **1,669,249 B**、`play/index.html` **1,447,237 B**（22:28:23–25）。 |
 | 截图/亮度 | `/tmp/star-v6-interior/`：`bank-1280x800-day/night.png`、`bank-390x844-day/night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`（store 176.8 / bank day **173.7** / night **173.8**，约 −1.8%）、`wall-flip-clocks-closeup-1280.png`、`wall-flip-clocks-wide-1280.png`、`wall-flip-clocks-night-1280.png`、`desk-flip-clock-closeup-1280.png`、`archive-flip-boxes-left-closeup-1280.png`、`archive-flip-boxes-right-closeup-1280.png`、`clock-wall-closeup-1280.png`、`counter-closeup-1280.png`、`owl-closeup-1280.png`、`interaction/` **28 张**（`final-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。 |
 | 真实构建交互 | 5177 真实构建 4 套（1280×800 / 390×844 × day/night）`verify.mjs`：三热点（猫头鹰→任务页、任务摆台→任务弹窗、成就书→成就页）→任务锁定→取消确认→出门；三处热点/标签在 1280/390 下均正常、`errors=0`（`/tmp/star-v6-interior/http-5178.log`、`interaction/` 28 张）。 |

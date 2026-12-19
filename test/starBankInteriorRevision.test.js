@@ -778,7 +778,8 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
   }
   assert.ok(html.includes('.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'))
   assert.ok(html.includes('.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'))
-  assert.ok(html.includes('.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'),'the phone layout drops/widens the ledger hotspot so it clears the task label row')
+  assert.ok(html.includes('.bank-world .spot-ledger{top:calc(50% + var(--y)*var(--u) - .371 * var(--u))}'),'the desktop ledger hotspot lifts its pill onto the task/achievement pill top row')
+  assert.ok(html.includes('.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));left:calc(50% + var(--x)*var(--u) - 2.20 * var(--u));top:calc(50% + var(--y)*var(--u) - .73 * var(--u))}'),'the phone layout shifts the ledger pill onto the same top row, left of 今日任务')
   assert.ok(html.includes('.bank-world .spot-hourglass{top:calc(50% + var(--y)*var(--u) - .30 * var(--u))}'),'the phone hourglass hotspot lifts slightly so the larger task pill no longer touches it')
 
   const scene=new T.Scene()
@@ -791,9 +792,10 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
   // DOM-measured ground truth from the real build at the two target viewports (tolerance ±3px).
   // Visible pills now share 宝石柜's .furniture span recipe: 1280 = 27.2px high,
   // 390 = 23.5px high. 4-character bank pills are 100px / 85.1px wide.
+  // All three pill tops sit on one row: 1280 y≈472.4; 390 y≈437.0–437.1.
   const measured={
-    1280:{owl:[585,312,110,102],tasks:[430,382,138,97],achievements:[712,382,138,97],ledger:[314,456,110,48],hourglass:[321,349,69,86],nameplate:[612,282,55,28],taskLabel:[489,472,100,27],achLabel:[691,472,100,27],ledgerLabel:[319,498,100,27]},
-    390:{owl:[173,388,44,44],tasks:[127,410,45,44],achievements:[219,410,45,44],ledger:[60,462,94,44],hourglass:[81,391,44,44],nameplate:[172,362,46,24],taskLabel:[107,437,85,24],achLabel:[198,437,85,24],ledgerLabel:[64,490,85,24]}
+    1280:{owl:[585,312,110,102],tasks:[430,382,138,97],achievements:[712,382,138,97],ledger:[313.8,430.4,110.3,48],hourglass:[321,349,69,86],nameplate:[612,282,55,28],taskLabel:[488.6,472.4,100,27.2],achLabel:[691.4,472.4,100,27.2],ledgerLabel:[319,472.6,100,27.2]},
+    390:{owl:[173,388,44,44],tasks:[127,410,45,44],achievements:[219,410,45,44],ledger:[10.5,409.6,94.1,44],hourglass:[81,391,44,44],nameplate:[172,362,46,24],taskLabel:[106.5,437.1,85.1,23.5],achLabel:[198.4,437.1,85.1,23.5],ledgerLabel:[15,437,85.1,23.5]}
   }
   for(const [vW,vH] of [[1280,800],[390,844]]){
     const u=unit(vW,vH),mobile=vW<=640
@@ -801,8 +803,8 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
       owl:rectAt(byCls['spot-owl'],vW,vH),
       tasks:rectAt(byCls['spot-tasks'],vW,vH),
       achievements:rectAt(byCls['spot-ach'],vW,vH),
-      // ledger button: CSS overrides on phones (width 4.2u, top +1.61u)
-      ledger:(()=>{const st=bankHotspots.ledger,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u+(mobile?1.61*u:0),w=Math.max(44,(mobile?4.2:st.w)*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})(),
+      // ledger hotspot: desktop top −.371u; phone top −.73u and left −2.20u, width 4.2u
+      ledger:(()=>{const st=bankHotspots.ledger,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u-(mobile?2.20*u:0),cy=vH/2+ay*u-(mobile?.73*u:.371*u),w=Math.max(44,(mobile?4.2:st.w)*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})(),
       // the phone hourglass hotspot is lifted .30u so it clears the 23.5px task/achievement pills
       hourglass:(()=>{const st=bankHotspots.hourglass,ay=st.z*sin-(st.y-1.55)*cos,cx=vW/2+st.x*u,cy=vH/2+ay*u-(mobile?.30*u:0),w=Math.max(44,st.w*u),h=Math.max(44,st.h*u);return {l:cx-w/2,r:cx+w/2,t:cy-h/2,b:cy+h/2}})()
     }
@@ -818,7 +820,17 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
       assert.ok(r.r-r.l>=44&&r.b-r.t>=44,k+' touch target is at least 44px at '+vW+'×'+vH)
     }
     const hs=['owl','tasks','achievements','ledger','hourglass']
-    for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++)assert.ok(!overlapRect(R[hs[i]],R[hs[j]]),hs[i]+' and '+hs[j]+' hotspots stay separate at '+vW+'×'+vH)
+    // After lifting the ledger pill to the task top row, its hotspot overlaps the
+    // hourglass hotspot slightly. Both carry the same starBank:ledger action, so
+    // that overlap is harmless; every other pair of touch targets stays separate.
+    const sameLedgerPair=(a,b)=>(a==='ledger'&&b==='hourglass')||(a==='hourglass'&&b==='ledger')
+    for(let i=0;i<hs.length;i++)for(let j=i+1;j<hs.length;j++){
+      if(sameLedgerPair(hs[i],hs[j]))continue
+      assert.ok(!overlapRect(R[hs[i]],R[hs[j]]),hs[i]+' and '+hs[j]+' hotspots stay separate at '+vW+'×'+vH)
+    }
+    assert.ok(overlapRect(R.ledger,R.hourglass),'ledger + hourglass hotspots overlap (same action) after top alignment')
+    const tops=[R.taskLabel.t,R.achLabel.t,R.ledgerLabel.t]
+    assert.ok(Math.max(...tops)-Math.min(...tops)<=.5,'the three visible pills are top-aligned at '+vW+'×'+vH+' ('+tops.map(n=>n.toFixed(1)).join(', ')+')')
     const ls=['nameplate','taskLabel','achLabel','ledgerLabel']
     for(let i=0;i<ls.length;i++)for(let j=i+1;j<ls.length;j++)assert.ok(!overlapRect(R[ls[i]],R[ls[j]]),ls[i]+' and '+ls[j]+' labels stay separate at '+vW+'×'+vH)
     const own={taskLabel:'tasks',achLabel:'achievements',ledgerLabel:'ledger'}
@@ -838,9 +850,10 @@ test('bankView: 星羽 nameplate, owl light-hit area, ledger button+hourglass ho
     const hgy0=screen(hgi.x,1.9,hgi.z,vW,vH).y,hgy1=screen(hgi.x,1.0,hgi.z,vW,vH).y
     const hgBox={l:Math.min(hgx0,hgx1),r:Math.max(hgx0,hgx1),t:Math.min(hgy0,hgy1),b:Math.max(hgy0,hgy1)}
     assert.ok(containsRect(R.hourglass,hgBox,3),'hourglass hotspot covers the 3D hourglass at '+vW+'×'+vH+' ('+JSON.stringify(hgBox)+' vs '+JSON.stringify(R.hourglass)+')')
-    // ledger button sits below the hourglass and below its hotspot
-    assert.ok(R.ledger.t>R.hourglass.b,'the ledger button is below the hourglass hotspot at '+vW+'×'+vH)
-    assert.ok(R.ledger.b>screen(hgi.x,1.0,hgi.z,vW,vH).y,'the ledger button is below the 3D hourglass on screen')
+    // the ledger pill stays below the hourglass visually; its hotspot now starts
+    // a little above the hourglass hotspot's bottom edge (same action, allowed).
+    assert.ok(R.ledgerLabel.t>R.hourglass.b,'the ledger pill is below the hourglass hotspot at '+vW+'×'+vH)
+    assert.ok(R.ledgerLabel.t>screen(hgi.x,1.0,hgi.z,vW,vH).y,'the ledger pill is below the 3D hourglass on screen')
     // each counter stand's screen rect is inside its hotspot
     for(const k of ['tasks','achievements']){
       const I=items[k]

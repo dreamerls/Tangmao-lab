@@ -6,8 +6,8 @@
 > 实施状态：Implemented（已实现，2026-12-18，`star-bank` 分支，未合并）；验收结果与实现事实见第 6 节
 > 2026-12-18 第四轮“钟表大厅”修订：见 `REQ-20261218-star-bank-clock-hall.md`；本文件 §6 的档案室/浅色半圆柜台/领结/owl .93/编号盒/6 挂钟/测试数 506 等为第三轮历史，实际以第四轮 REQ 与当前源码为准（语音静默/加号/GM 口令等仍有效）。
 > 2026-12-18 第五轮数字钟“奶油翻页款”改版：见 `REQ-20261218-star-bank-flip-clocks.md`；数字钟已全部改奶油翻页 CanvasTexture（无七段）；旧室内/数字钟描述均为历史，实际以第五轮 REQ 与当前源码为准。
-> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”：见 `REQ-20261218-star-bank-glass-clocks.md`；当前为 26 个 ink-glass 数字钟（顶只 1 个 HH:MM:SS）且每次真正入店 24 盒随机重排，**536/37**；此前室内/数字钟描述均为历史。
-> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**536/37**；本文件旧默认/旧交互/旧名称仅作历史。
+> 2026-12-18 第六轮“深墨绿玻璃数字钟 + 每次入店随机重排”：见 `REQ-20261218-star-bank-glass-clocks.md`；当前为 26 个 ink-glass 数字钟（顶只 1 个 HH:MM:SS）且每次真正入店 24 盒随机重排，**539/37**；此前室内/数字钟描述均为历史。
+> 2026-12-19 时间银行完善（统一更名「星光时间银行」/家长后台暂停与独立保存/手动增减星光/默认 7 任务 + 4 成就/奖励 1–100/星羽名牌/小奖章/语音审计）：见 `REQ-20261219-star-time-bank-polish.md`；当前用户可见名称、本轮交互/默认/上限以该 REQ 与当前源码为准，**539/37**；本文件旧默认/旧交互/旧名称仅作历史。
 > 风险等级：L2（单场景视觉重构 + 小型 UI/口令/语音变更；不改规则、存档、计时、东岸地形）
 > 关联：`REQ-20261217-star-bank.md`、`REQ-20261218-star-bank-visual-revision.md`、`REQ-20261218-star-bank-interior-v2.md`、`docs/03` §10
 
@@ -129,7 +129,7 @@
 
 | 项 | 结果 / 证据 |
 | --- | --- |
-| 自动化测试 | 第三轮验收时为 **506 项全部通过、36 个测试文件**（`starBankInteriorRevision` 9/9、`starBankScene` 10/10、`starBankView` 14/14、`starBankPolish` 6/6）；**第四轮“钟表大厅”后为 512 项全部通过、36 个文件**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；第四轮时；**第六轮后 516/36；2026-12-19 后 536/37**，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2）。 |
+| 自动化测试 | 第三轮验收时为 **506 项全部通过、36 个测试文件**（`starBankInteriorRevision` 9/9、`starBankScene` 10/10、`starBankView` 14/14、`starBankPolish` 6/6）；**第四轮“钟表大厅”后为 512 项全部通过、36 个文件**（`starBankInteriorRevision` 11、`playLimit` 28、`starBankPolish` 7；第四轮时；**第六轮后 516/36；2026-12-19 后 539/37**，见 `REQ-20261218-star-bank-glass-clocks.md` §5.2）。 |
 | 构建 | `npm run build`（normal）与 `npm run build:site`（`--mode server`）成功：`/tmp/star-v4-interior/build.log`（Vite 7.3.8，102 modules，1.41s）与 `build-site.log`（1.37s）；仓库最新 `dist/index.html` **1,654,138 B（约 1,654.14 kB）**、`play/index.html` **1,432,126 B（约 1,432.13 kB）**（19:21:20–22 最终产物），含 `archive-portal-glow`、`play-clock-add`、`whosyourdaddy` 等新标记。 |
 | 截图/亮度 | `/tmp/star-v4-interior/`：`bank-1280x800-day.png`、`bank-1280x800-night.png`、`bank-390x844-day.png`、`bank-390x844-night.png`、`store-1280x800-day.png`、`brightness-compare-1280.png`（store 176.8 / bank day 175.2 / night 175.4）、`counter-closeup-1280.png`、`counter-left/right-closeup-1280.png`、`owl-closeup-1280.png`、`cabinet-left-closeup-1280.png`、`portal-closeup-1280.png`、`exterior-day/night.png`、`exterior-owl-window-day/night.png`、`owl-day-doze/wake`、`owl-night-awake/blink`、`interaction/` **28 张**（`final-{1280x800,390x844}-{day,night}-{owl-panel,tasks-panel,task-lock,task-cancel-confirm,wake,doze-again,achievement-panel}.png`）。`/tmp/star-v4-polish/` **44 张**：`01-island-plus`、`02-exchange-from-plus`、`03-island-after-redeem`、`04-exchange-already-redeemed`、`05-tasks-no-voice`、`06-task-lock-no-plus`、`07-cancel-confirm-silent`、`08-task-done-no-voice`、`09-bank-tasks-no-voice`、`10-bank-ach-no-voice`、`11-bank-ach-after-confirm`、`12-bank-room-plus`、`13-bank-exchange-from-plus`、`14-rest-no-plus`、`15-gm-old-qwer-rejected`、`16-gm-new-passcode-filled/ok`、`17-gm-stars-adjusted`、`18-clock-warning-plus`、`19-clock-final-plus`、`20-rest-after-final-no-plus`、`21-exchange-insufficient` 的 1280/390 版本。 |
 | 真实构建交互 | 第三轮时 5177 真实构建跑 `verify.mjs`：三热点→任务锁定→取消确认→出门；`errors=0`（`/tmp/star-v4-interior/http-5177.log`、`vite-5176.log`，`interaction/` 28 张）；`/tmp/star-v4-polish/` 44 张与 Lead 复核 `/tmp/star-v4-lead/` 见第三轮记录。**第四轮后为 512/512、重新构建并升级 `/tmp/star-v5-interior/`、`/tmp/star-v5-lead/`，详见 `REQ-20261218-star-bank-clock-hall.md` §6.2**。 |

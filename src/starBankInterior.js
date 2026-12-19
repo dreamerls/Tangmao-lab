@@ -176,20 +176,22 @@ export function bankView(){
   //   transparent .at-home button (starBank:owl, aria "摸摸星羽").
   // - The ledger button sits just below the hourglass. Its visible pill uses the
   //   same .furniture span recipe as 宝石柜 / 今日任务 / 成就记录 (same font,
-  //   padding, border, shadow and icon ratio). On phones it drops below the
-  //   task/achievement label row and widens for its text so no boxes/labels
-  //   touch and every target stays ≥44px and inside the viewport.
+  //   padding, border, shadow and icon ratio) and its top edge is lifted to the
+  //   same row as the task/achievement pills. On phones it also shifts left so
+  //   the three 85px pills fit in one row; its hotspot overlaps only the
+  //   hourglass hotspot (the same starBank:ledger action).
   const npY=(-.42*sn-(3.18-1.55)*cs).toFixed(4)
   const css='<style>'+
     '.bank-world .spot-tasks .furniture span{transform:translateX(calc(.58 * var(--u)))}'+
     '.bank-world .spot-ach .furniture span{transform:translateX(calc(-.58 * var(--u)))}'+
+    '.bank-world .spot-ledger{top:calc(50% + var(--y)*var(--u) - .371 * var(--u))}'+
     '.bank-world .spot-owl button{background:transparent}'+
     '.bank-world .owl-nameplate{position:absolute;left:calc(50% + var(--x)*var(--u));top:calc(50% + var(--y)*var(--u));translate:-50% -50%;z-index:4;pointer-events:none;user-select:none;-webkit-user-select:none;white-space:nowrap;font-weight:800;font-size:clamp(13px,1.9vmin,18px);line-height:1.2;letter-spacing:.06em;color:#633720;background:#fff8daee;border:2px solid white;border-radius:100px;padding:.16em .62em .2em;box-shadow:0 3px 1px #834b3540}'+
     '@media(max-width:640px){'+
       '.bank-world .at-home{width:max(44px,var(--w)*var(--u));height:max(44px,var(--h)*var(--u))}'+
       '.bank-world .spot-tasks .furniture span,.bank-world .spot-ach .furniture span{transform:none}'+
       '.bank-world .owl-nameplate{top:calc(50% + var(--y)*var(--u) - .634 * var(--u));font-size:13px;padding:.14em .55em .18em}'+
-      '.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));top:calc(50% + var(--y)*var(--u) + 1.61 * var(--u))}'+
+      '.bank-world .spot-ledger{width:max(44px,4.2 * var(--u));left:calc(50% + var(--x)*var(--u) - 2.20 * var(--u));top:calc(50% + var(--y)*var(--u) - .73 * var(--u))}'+
       '.bank-world .spot-hourglass{top:calc(50% + var(--y)*var(--u) - .30 * var(--u))}'+
     '}</style>'
   return css+
