@@ -1,4 +1,4 @@
-import {icon} from './icons.js'
+import {clockMarkup, clockHandAngles} from './clock.js'
 import {CLOCK_MESSAGES, CLOCK_NOTICE_MS, clockLabel, finalNotice, playClockStage} from './playClockRules.js'
 import {play as playSound} from './sound.js'
 import './playClock.css'
@@ -7,21 +7,49 @@ import './playClock.css'
 // update(state, visible) is driven by main.js#syncLimit, once per playLimit tick.
 // The whole widget lives at the end of <body> as a manual popover, so it sits in
 // the browser's top layer above page masks and panels.
-export function createPlayClock() {
+// onAddTime（可选）：chip 旁小 ＋ 按钮的回调，用来打开星光兑换窗口；
+// 不传时不会渲染该按钮。按钮在 root 内，随 update(state, show) 一起隐藏。
+export function createPlayClock({onAddTime, onReadTime} = {}) {
+  const canReadTime = typeof onReadTime === 'function'
+  const canAddTime = typeof onAddTime === 'function'
   const root = document.createElement('div')
   root.className = 'play-clock'
   root.hidden = true
   const hasPopover = typeof root.showPopover === 'function'
   if (hasPopover) root.setAttribute('popover', 'manual')
   root.innerHTML =
-    '<span class="play-clock-chip" role="timer" aria-live="off">' + icon('clock') +
-      '<span class="play-clock-text"></span></span>' +
+    '<div class="play-clock-row">' +
+      (canReadTime
+        ? '<button type="button" class="play-clock-chip" title="朗读现在的时间">'
+        : '<span class="play-clock-chip" role="timer" aria-live="off">') +
+        clockMarkup() + '<span class="play-clock-text"></span>' +
+      (canReadTime ? '</button>' : '</span>') +
+      (canAddTime
+        ? '<button type="button" class="play-clock-add" aria-label="用星光兑换游玩时间" title="用星光兑换游玩时间">' +
+            '<span class="play-clock-add-face" aria-hidden="true">＋</span></button>'
+        : '') +
+    '</div>' +
     '<div class="play-bubble" role="status" aria-live="polite" hidden></div>'
   document.body.append(root)
 
   const chip = root.querySelector('.play-clock-chip')
   const label = root.querySelector('.play-clock-text')
   const bubble = root.querySelector('.play-bubble')
+  const hourHand = root.querySelector('[data-clock-hour]')
+  const minuteHand = root.querySelector('[data-clock-minute]')
+  if (canReadTime) {
+    chip.addEventListener('click', ev => {
+      ev.stopPropagation()
+      onReadTime()
+    })
+  }
+  const addButton = root.querySelector('.play-clock-add')
+  if (addButton) {
+    addButton.addEventListener('click', ev => {
+      ev.stopPropagation()
+      onAddTime()
+    })
+  }
 
   let key = ''
   let stage = -1
@@ -94,7 +122,7 @@ export function createPlayClock() {
     if (text !== shownText) {
       shownText = text
       label.textContent = '剩余 ' + text
-      chip.setAttribute('aria-label', '今天剩余游玩时间 ' + text)
+      chip.setAttribute('aria-label', (canReadTime ? '朗读现在的时间，' : '') + '今天剩余游玩时间 ' + text)
     }
     root.classList.toggle('warning', remaining <= 60 * 1000)
     root.classList.toggle('final', remaining <= 10 * 1000)
@@ -157,6 +185,11 @@ export function createPlayClock() {
       return
     }
     setRootShown(true)
+    // The local clock and the play allowance are independent. Only move the
+    // hands on the ~1 s store tick, never on each animation frame.
+    const {hour, minute} = clockHandAngles()
+    hourHand?.setAttribute('transform', 'rotate(' + hour.toFixed(2) + ' 50 50)')
+    minuteHand?.setAttribute('transform', 'rotate(' + minute.toFixed(2) + ' 50 50)')
     baseRemaining = Math.max(0, state.remainingMs)
     baseAt = performance.now()
     const nextKey = (state.day || '') + '|' + (state.limit ?? '')
