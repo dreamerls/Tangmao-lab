@@ -1257,7 +1257,7 @@ test('every task and achievement has a 44px manual speaker; autoRead only covers
     assert.ok(!view.html.includes('data-act="say"'))
   }
 
-  // 每条成就（含已完成/停用）都有手动喇叭，位于确认按钮的 .sb-ach-actions 内。
+  // 每条成就（含已完成/停用）都有手动喇叭，位于卡片底部 .sb-ach-actions 的最左侧（与徽章左对齐），确认按钮靠右。
   const ach = starBankView(s, 'ach-all', null, D1)
   assert.equal(ach.autoRead, STAR_ACHIEVEMENTS_INTRO)
   for (const a of listAchievements(sb, 'all')) {
@@ -1267,9 +1267,13 @@ test('every task and achievement has a 44px manual speaker; autoRead only covers
     assert.ok(button.includes('i-speak') && button.includes('sb-speak') && button.includes('circle'))
     assert.equal(ariaLabelOf(button), '朗读成就：' + a.name)
     assert.ok(!isDisabled(button))
-    assert.ok(card.includes('class="sb-ach-actions"'), 'speaker shares the confirm action row')
-    assert.ok(card.indexOf('class="sb-ach-confirm') < card.indexOf('achSpeak:' + a.id), 'speaker comes after confirm')
+    const actionRow = card.indexOf('class="sb-ach-actions"')
+    const speakerIndex = card.indexOf('achSpeak:' + a.id)
+    const confirmIndex = card.indexOf('class="sb-ach-confirm')
+    assert.ok(actionRow >= 0 && actionRow < speakerIndex && speakerIndex < confirmIndex, 'speaker comes first (left) and confirm follows (right) in the action row')
   }
+  const css = readFileSync(new URL('../src/starBank.css', import.meta.url), 'utf8')
+  assert.match(css, /\.sb-ach-actions\{[^}]*justify-content:space-between[^}]*width:100%/s, 'actions span the card width with speaker left / confirm right')
   assert.equal((ach.html.match(/data-act="achSpeak:/g) || []).length, 4)
   // 筛选只改当前列表，仍在成就页；autoRead 仍是同一句，由 main.js 只在进入成就时播放。
   for (const section of ['ach-all', 'ach-todo', 'ach-done']) {

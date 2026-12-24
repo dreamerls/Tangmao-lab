@@ -7,6 +7,8 @@
 > 适用范围：`Tangmao-lab-dev`（`dev` 分支）网页版；HarmonyOS 封装与真机验收不在本轮范围
 > 基线：`f732ed9`（含临时加时与 HUD 布局的 dev 基线）
 > 关联文档：`docs/07-音频与朗读.md`、`docs/08-测试与验收.md`；模板 `docs/09-需求与变更模板.md`
+>
+> 布局修订（2026-12-24，用户“直接修改实施”）：成就页喇叭从确认按钮旁移到**每张成就卡底部左侧**，与成就徽章左对齐；确认按钮仍靠右（两者分居 `.sb-ach-actions` 两端）。其余规则/文案不变。
 
 ## 1. 背景与目标
 
@@ -25,7 +27,7 @@
 - 每条任务卡片（主岛星形入口弹窗与银行「今日任务」页签共用；以及任务执行锁定页）新增手动喇叭 `taskSpeak:<id>`。
 - 每张成就卡片新增手动喇叭 `achSpeak:<id>`。
 - 单条任务/成就朗读文本使用当前实际内容（名称、描述、奖励、进度/状态），随家长自定义内容与完成/确认状态变化；仅手动触发。
-- 喇叭位置：任务卡「奖励 / 状态」标签旁；成就卡「确认」按钮旁（同处 `.sb-ach-actions` 行）；锁定页「正在完成的小任务」旁。沿用 `i('speak')` 图标与圆形按钮风格，44×44。
+- 喇叭位置：任务卡「奖励 / 状态」标签旁；**成就卡底部左侧、与徽章左对齐**（确认按钮靠右，同处 `.sb-ach-actions` 操作行）；锁定页「正在完成的小任务」旁。沿用 `i('speak')` 图标与圆形按钮风格，44×44。
 - 更新/新增测试，替换旧“星光银行一律静默、无喇叭”断言；同步 `docs/07`、`docs/08` 与本记录。
 
 ### 不做（非目标）
@@ -64,7 +66,7 @@
 
 - **R-01 覆盖**：每条任务（任务弹窗/银行任务页 3 张卡 + 锁定页当前任务）都有 `taskSpeak:<id>`；每张成就卡（全部/未完成/已完成筛选里实际出现的卡）都有 `achSpeak:<id>`；空态、缺失任务回落页无喇叭。
 - **R-02 图标与触控**：复用 `i('speak')`（与其他朗读入口同图标）；`class="circle sb-speak"` 44×44，最小 44px；`aria-label="朗读任务：<任务名>"` / `"朗读成就：<成就名>"`。
-- **R-03 位置**：任务卡放在 `.sb-task-meta` 的奖励/状态标签之后；成就卡放在 `.sb-ach-foot` 的 `.sb-ach-actions`，紧邻「确认今天 / 确认完成」按钮；锁定页放在 `.sb-lock-kicker-row` 的「正在完成的小任务」旁。
+- **R-03 位置**：任务卡放在 `.sb-task-meta` 的奖励/状态标签之后；成就卡放在 `.sb-ach-foot` 的 `.sb-ach-actions` **最左侧**（与 `.sb-ach-medal` 左边界对齐），确认按钮在同一操作行的最右侧；锁定页放在 `.sb-lock-kicker-row` 的「正在完成的小任务」旁。
 - **R-04 手动触发**：点喇叭才播该条；不改变任务/成就/星光/计时/存档；不要求家长 PIN。若总声音开关 `s.sound` 关闭，点击时沿用既有 `say` / `toyVoice` 入口行为：先打开声音、`configureAudio(s)`、`commit()`，再朗读；自动引导则遵守 `s.sound`，关闭时静默。
 - **R-05 取消/覆盖**：`say()` 会先 `hush()` 上一段；点单条喇叭会替换正在播放的自动引导；切到静默页签会停止上一段。
 
@@ -92,15 +94,15 @@
 ### 3.6 布局
 
 - **R-11**：390×844 与 1280×800 下，任务卡/成就卡/锁定页的每个喇叭均 44×44；与卡片内文字、徽章、奖励、进度、其它按钮、卡片边界均 0 重叠；无横向溢出。长任务名/长描述、长成就名/长描述换行后仍不重叠；已完成任务（右侧印章）与已完成/停用成就状态保持可用、美观。
-- **R-12**：成就的 `.sb-ach-actions` 将确认按钮与喇叭放在同一操作行；不压缩到星级/类型/「可重复」徽章，不把徽章挤到下一行；任务卡喇叭在 `.sb-task-meta` 中自然换行。
+- **R-12**：成就的 `.sb-ach-actions` 占满卡片可用宽度，喇叭在左（与徽章同一左边界）、确认按钮靠右（与卡片内容右边界对齐）；记录/奖励在上一行；不压缩到星级/类型/「可重复」徽章，不把徽章挤到下一行；任务卡喇叭在 `.sb-task-meta` 中自然换行。
 
 ## 4. 技术落点
 
 | 文件 | 改动 |
 |---|---|
-| `src/starBankView.js` | 新增 `STAR_BANK_WELCOME`、`STAR_TASKS_INTRO`、`STAR_ACHIEVEMENTS_INTRO`、`taskSpeech(task)`、`achievementSpeech(a, day)`；`taskCard` / `achievementCard` / `starTaskLockView` 增加喇叭按钮；`starTasksView` / `starBankView` 增加 `autoRead`（任务/成就有效条目才非空；兑换/流水为空）；`starTaskLockView` / `lockMissingView` 的 `autoRead` 为空；保持 `read` 与原渲染。 |
+| `src/starBankView.js` | 新增 `STAR_BANK_WELCOME`、`STAR_TASKS_INTRO`、`STAR_ACHIEVEMENTS_INTRO`、`taskSpeech(task)`、`achievementSpeech(a, day)`；`taskCard` / `achievementCard` / `starTaskLockView` 增加喇叭按钮（成就卡操作行顺序为 **喇叭→确认按钮**）；`starTasksView` / `starBankView` 增加 `autoRead`（任务/成就有效条目才非空；兑换/流水为空）；`starTaskLockView` / `lockMissingView` 的 `autoRead` 为空；保持 `read` 与原渲染。 |
 | `src/main.js` | `show()` 捕获 `currentSub`；`bank` 分支 `read=STAR_BANK_WELCOME`，`speak && current!=='bank'` 时 `say`；星页面分支仅对 `starTasks`、进入 `tasks` 页签、进入 ach 页签首次时 `say(detail.autoRead)`；进入兑换/流水 `hush()`；`taskLock` 不自动。新增 `case 'taskSpeak'` / `case 'achSpeak'` 手动动作（静音先开启声音，再 `say(taskSpeech/achievementSpeech)`）；`taskLock` 的 action 白名单放行 `taskSpeak`。 |
-| `src/starBank.css` | `.sb-speak` 44px 显式尺寸/颜色；`.sb-task-meta>.sb-speak`、`.sb-ach-actions`（含确认按钮+喇叭）、`.sb-lock-kicker-row` 布局。不改其他既有规则。 |
+| `src/starBank.css` | `.sb-speak` 44px 显式尺寸/颜色；`.sb-task-meta>.sb-speak`、`.sb-lock-kicker-row` 布局；`.sb-ach-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}` 让喇叭左对齐徽章、确认按钮靠右。不改其他既有规则。 |
 | `test/starBankView.test.js` | 重写旧“星光无喇叭”断言；新增固定文案/单条播报/`autoRead`/喇叭位置与可达性测试；触控规则加入 `.sb-speak{44}`。 |
 | `test/starBankPolish.test.js` | 重写 `main.js` 旧“移除星光全部语音”断言：欢迎语、任务/成就介绍自动，兑换/流水静默 `hush`，手动动作、静音先开声、`taskLock` 放行 `taskSpeak`；保留原有非星光朗读、取消确认静默、成功提示无语音等断言。 |
 
@@ -115,9 +117,9 @@
 
 ## 6. 实施与验证记录（2026-12-24）
 
-- **分支/提交**：`Tangmao-lab-dev`（`dev`）；实现、测试与文档已提交为 `50f914d feat(star-bank): 增加语音播报与每条任务/成就手动朗读喇叭`。未 push；未同步 `main`/`harmony-main`。
+- **分支/提交**：`Tangmao-lab-dev`（`dev`）；语音播报初版为 `50f914d`；布局修订（成就喇叭左置）见本轮提交（提交哈希由 Lead 最终汇报回填）。未 push；未同步 `main`/`harmony-main`。
 - **自动化**：`npm test` → **639 / 639 通过**（较 637 新增 2 个测试：固定文案与单条播报文本；每条任务/成就喇叭与 `autoRead` 边界；并重写 `starBankView` / `starBankPolish` 旧静默断言）。
-- **构建**：`npm run build` → `dist/index.html` 2,191.28 kB / gzip 909.44 kB；`npm run build:site` → `play/index.html` 1,969.27 kB / gzip 740.80 kB。
+- **构建**：`npm run build` → `dist/index.html` 2,191.32 kB / gzip 909.44 kB；`npm run build:site` → `play/index.html` 1,969.31 kB / gzip 740.81 kB（布局修订后复跑）。
 - **Playwright（headless Chromium，dev server 5190，记录式语音桩）**：
   - 进入 `starTasks`：只自动说任务介绍；点任务喇叭 → 实际任务文本（名称/描述/奖励）且无其它自动文本。
   - 银行 `tasks` 页签自动任务介绍；进入 `ach-all` 自动成就介绍；点成就喇叭 → 实际成就文本（含进度/奖励/状态）。
@@ -127,9 +129,9 @@
   - 长语音（hold 约 5s）下连续切换页面/页签：`say` 替换旧语音、静默页签 `hush`；`__cancelled` 与 `__spoken` 符合预期；全程无 page error。
 - **布局（Playwright，实际成品，390×844 / 1280×800）**：
   - 任务页/银行任务页：3 个喇叭均 44×44，与任务名、描述、奖励、状态、开始/完成按钮、印章 0 重叠；长任务名+长描述压力下 0 重叠；无横向溢出。
-  - 成就页：4 个喇叭均 44×44，与奖励记录、进度、徽章、确认按钮、文字 0 重叠；长成就名+长描述压力下 0 重叠；无横向溢出。
+  - 成就页（布局修订后）：4 个喇叭均 44×44；每张卡 `speakerLeft === medalLeft`（左对齐徽章）、`confirmRight === contentRight`（靠右）、喇叭位于卡片左半 / 确认按钮位于右半；与记录、进度、徽章、确认按钮、文字 0 重叠；长成就名+长描述压力下仍通过；无横向溢出。
   - 锁定页：1 个喇叭 44×44，与 kicker/任务名/描述/奖励 0 重叠；两种尺寸均通过；无 page error。
-  - 截图：`/tmp/paw-star-voice-final-tasks-{desktop,mobile}.png`、`/tmp/paw-star-voice-final-ach-{desktop,mobile}.png`、`/tmp/paw-star-voice-final-lock-{desktop,mobile}.png`（本机临时验收证据）。
+  - 截图：任务/锁定 `/tmp/paw-star-voice-final-{tasks,lock}-{desktop,mobile}.png`；成就新布局 `/tmp/paw-star-voice-achleft-{desktop,mobile}.png`（另 `/tmp/paw-star-voice-achleft-mobile-long.png` 长文本压力；本机临时验收证据）。
 - **child-reviewer 最终验收（2026-12-24）**：**通过**，无 5–12 岁阻断/高风险、无必须修项；独立复跑 `npm test` 639/639（含语音相关 3 文件 42/42），在 dev server 5190 用语音桩独立验证自动/手动范围、静音开声、银行房间欢迎、锁定页静默与锁定喇叭、切兑换 `hush`、成就筛选不重播，未发现 page error；核对 6 张截图与布局日志，确认 44×44、0 重叠、图标/位置一致。
 - **验收**：自动化/构建/浏览器实测与 child-reviewer 验收通过；**用户产品验收待进行**。
 
@@ -145,4 +147,4 @@
    - “连续 0 / 7 天”“进度 2 / 5”“新一轮 0 / 3 天”的 `/` 在部分 TTS 可能读作斜杠/比，后续可改成“已经坚持 0 天，目标 7 天”等自然句式，或在 HAP/真机同步时先试听再定；
    - 任务播报“请家长输入口令确认”与 PIN 弹窗“家长密码”称谓可后续统一；
    - 默认连续成就「坚持三天/坚持一周」的描述写“完成每天的 3 个任务”，与实际只校验家长每天确认的规则存在既有内容债，不属本次改动，建议另行确认默认文案；
-   - 成就确认按钮与喇叭 6px 间距属低龄误触风险点，但误触只朗读、不改状态、不弹 PIN。
+   - 原“成就确认按钮与喇叭 6px 间距”的低龄误触风险，已随本次布局修订（喇叭左置 / 确认按钮靠右）消除。

@@ -460,7 +460,7 @@ function achievementCard(a, day) {
     achievementProgressHtml(a, day) +
     '<div class="sb-ach-foot">' +
       '<div class="sb-ach-records">' + achievementRecordHtml(a, state) + rewardTag(a?.reward, {prefix: '奖励 +', label: '达成奖励'}) + '</div>' +
-      '<div class="sb-ach-actions">' + action + speak + '</div>' +
+      '<div class="sb-ach-actions">' + speak + action + '</div>' +
     '</div>' +
   '</article>'
 }

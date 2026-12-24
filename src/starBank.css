@@ -17,7 +17,7 @@
 .sb-panel .circle{width:44px;height:44px;min-width:44px}
 .sb-speak{flex:none;width:44px;height:44px;min-width:44px;min-height:44px;color:#7b5127}
 .sb-task-meta>.sb-speak{flex:none}
-.sb-ach-actions{display:flex;align-items:center;gap:6px;margin-left:auto}
+.sb-ach-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%;margin-left:0}
 .sb-ach-actions>.sb-speak{flex:none}
 .sb-lock-kicker-row{display:flex;align-items:center;justify-content:center;gap:4px}
 .sb-panel button:focus-visible{outline:4px solid #127d71;outline-offset:2px}
