@@ -29,7 +29,7 @@ npm run dev     # http://127.0.0.1:5173/；GM 入口在「家长」后台
 
 - `npm run build`：输出 `dist/`，Vite 插件把 JS/CSS/图标内联成单个自包含 HTML（便于本地/静态托管）。
 - `npm run build:site`：输出 `play/`，保留 PWA manifest 与图标文件。
-- GM 入口：没有启动参数/浮动按钮/全局 API；在「家长」后台底部点「GM 测试工具」，输入 GM 口令（当前 `qwer`，在 `src/gm.js` 的 `GM_PASSCODE`）后进入。
+- GM 入口：没有启动参数/浮动按钮/全局 API；在「家长」后台底部点「GM 测试工具」，输入 GM 口令（当前 `whosyourdaddy`，在 `src/gm.js` 的 `GM_PASSCODE`）后进入。
 - 仅源码公开，不提供成品游戏或在线服务（见根目录 `README.md`）。
 
 ## 许可
