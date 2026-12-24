@@ -117,7 +117,7 @@
 
 ## 6. 实施与验证记录（2026-12-24）
 
-- **分支/提交**：`Tangmao-lab-dev`（`dev`）；语音播报初版为 `50f914d`；布局修订（成就喇叭左置）见本轮提交（提交哈希由 Lead 最终汇报回填）。未 push；未同步 `main`/`harmony-main`。
+- **分支/提交**：`Tangmao-lab-dev`（`dev`）；语音播报初版为 `50f914d`；布局修订（成就喇叭左置）为 `26c334f fix(star-bank): 成就喇叭移到卡片底部左侧并与徽章左对齐`。未 push；未同步 `main`/`harmony-main`。
 - **自动化**：`npm test` → **639 / 639 通过**（较 637 新增 2 个测试：固定文案与单条播报文本；每条任务/成就喇叭与 `autoRead` 边界；并重写 `starBankView` / `starBankPolish` 旧静默断言）。
 - **构建**：`npm run build` → `dist/index.html` 2,191.32 kB / gzip 909.44 kB；`npm run build:site` → `play/index.html` 1,969.31 kB / gzip 740.81 kB（布局修订后复跑）。
 - **Playwright（headless Chromium，dev server 5190，记录式语音桩）**：
