@@ -28,6 +28,7 @@
 .family-admin form,.family-new:not(:empty){display:grid;gap:var(--row-gap)}
 .family-admin form{padding-top:var(--row-gap)}
 .family-dialog p.family-save-hint{font-size:.85em;font-weight:700;line-height:1.5;text-align:center}
+.family-dialog p.family-save-hint[hidden]{display:none}
 .family-clear-temp-wrap{white-space:nowrap}
 .family-clear-temp-wrap[hidden]{display:none}
 .family-clear-temp{

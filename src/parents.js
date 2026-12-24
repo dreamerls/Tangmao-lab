@@ -167,6 +167,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   let tempDay=''
   let tempClearWrap=null
   let tempClearLink=null
+  let saveHint=null
   let clearBusy=false
   const form=admin.querySelector('form')
   const closeButton=admin.querySelector('.family-close')
@@ -220,10 +221,11 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     // One concise line replaces the former cutoff/budget/total/success paragraphs.
     tempTotal.hidden=!hasTemp
     tempTotal.textContent=hasTemp
-      ?'今日已临时加时 +'+total+' 分钟。'+(hasExtendedCutoff?'并已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。':'')
+      ?'今日已临时 +'+total+' 分钟。'+(hasExtendedCutoff?'已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。':'')
       :''
     const hasClear=total>0||extensionMinutes>0
     if(tempClearWrap)tempClearWrap.hidden=!hasClear
+    if(saveHint)saveHint.hidden=!hasClear
     const hasTempInfo=hasTemp||hasExtendedCutoff||tempMsg.textContent.trim().length>0
     tempRoot.hidden=tempToggle.hidden&&!hasTempInfo
     syncTempOptions(state)
@@ -355,7 +357,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     const setup=mode==='setup',verify=mode==='verify',storage=mode==='storage',editing=mode==='edit'
     const hint=storage?'请允许此网站保存本地数据，检查可用空间后重试。':
       verify?'请输入家长密码，查看和调整每日上限。':
-      setup?'首次使用，请家长设置密码、每日时长和截止时间，并记好密码。':'保存后立即生效，今天已玩的时间会保留。'
+      setup?'首次使用，请家长设置密码、每日时长和截止时间，并记好密码。':''
     const action=storage?'重试':verify?'进入设置':setup?'设置密码并保存':'保存设置'
     const clearMarkup=editing
       ?'<span class="family-clear-temp-wrap" hidden>您也可以<span class="family-clear-temp-bracket">「</span><button type="button" class="family-clear-temp">清除临时时长</button><span class="family-clear-temp-bracket">」</span></span>'
@@ -370,6 +372,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       '<button type="submit">'+icon(verify?'lock':'check')+action+'</button>'
     tempClearWrap=form.querySelector('.family-clear-temp-wrap')
     tempClearLink=form.querySelector('.family-clear-temp')
+    saveHint=form.querySelector('.family-save-hint')
     if(tempClearLink)tempClearLink.onclick=openClearConfirm
     syncTempDisplay(base)
     const limit=form.querySelector('#family-limit')
@@ -474,7 +477,6 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       return
     }
     const latest=result.state||control.snapshot()
-    const total=latest.temporaryMinutes??Math.round((latest.temporaryMs??0)/60000)
     closeTempChooser()
     update(latest)
     const stillLocked=!latest.storageOk||latest.locked
@@ -485,7 +487,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
         : latest.lockedReason==='parent_paused'
           ? '当前已暂停游戏，恢复固定上限后才能游玩。'
           : '今天已用时长仍达到有效上限，还需继续增加时长或调高固定上限。'
-      tempMsg.textContent='已记录 '+result.minutes+' 分钟，但今天仍不能继续玩：'+why+'（今日已临时加时 +'+total+' 分钟）'
+      tempMsg.textContent='已记录 '+result.minutes+' 分钟，但今天仍不能继续玩：'+why
     }else tempMsg.textContent=''
   }
 

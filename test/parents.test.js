@@ -200,8 +200,10 @@ test('临时加时修订：入口仅编辑态显示；编辑提示改小字号�
   assert.ok(source.includes('class="family-temp-toggle" aria-expanded="false" aria-controls="family-temp-panel" hidden'))
   assert.ok(source.includes("tempToggle.hidden=next!=='edit'"))
   assert.ok(source.includes('tempRoot.hidden=tempToggle.hidden&&!hasTempInfo'))
-  // 编辑态提示句 + 仅链接词「清除临时时长」；括号不是链接样式的一部分。
-  assert.ok(source.includes('保存后立即生效，今天已玩的时间会保留。'))
+  // 2026-12-25 进一步精简：不再显示“保存后立即生效…”；有临时时仅保留“您也可以「清除临时时长」”，无临时时整行隐藏。
+  assert.ok(!source.includes('保存后立即生效'))
+  assert.ok(source.includes('if(saveHint)saveHint.hidden=!hasClear'))
+  assert.ok(css.includes('.family-save-hint[hidden]{display:none}'))
   assert.ok(source.includes('您也可以<span class="family-clear-temp-bracket">「</span><button type="button" class="family-clear-temp">清除临时时长</button><span class="family-clear-temp-bracket">」</span>'))
   assert.ok(source.includes("form.querySelector('.family-clear-temp-wrap')"))
   assert.ok(source.includes('tempClearWrap.hidden=!hasClear'))
@@ -223,10 +225,12 @@ test('临时加时修订：入口仅编辑态显示；编辑提示改小字号�
   assert.ok(css.includes('.family-clear-actions'))
 })
 
-test('临时加时摘要精简：仅单行「今日已临时加时 +X 分钟。并已顺延今日截止时间至 HH:MM。」', () => {
+test('临时加时摘要精简：仅单行「今日已临时 +X 分钟。已顺延今日截止时间至 HH:MM。」', () => {
   // 持久摘要只保留一段：无顺延仅第一句，有顺延追加第二句（不换行、不带旧括号/有效上限/成功长句）。
-  assert.ok(source.includes("'今日已临时加时 +'+total+' 分钟。'"))
-  assert.ok(source.includes("'并已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。'"))
+  assert.ok(source.includes("'今日已临时 +'+total+' 分钟。'"))
+  assert.ok(source.includes("'已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。'"))
+  assert.ok(!source.includes('今日已临时加时'))
+  assert.ok(!source.includes('并已顺延'))
   assert.ok(!source.includes('今日有效上限：'))
   assert.ok(!source.includes('今日截止已顺延至 '))
   assert.ok(!source.includes('已为今天增加 '))
@@ -235,6 +239,7 @@ test('临时加时摘要精简：仅单行「今日已临时加时 +X 分钟。�
   assert.ok(!css.includes('.family-temp-budget') && !css.includes('.family-temp-cutoff-summary'))
   // 锁定警告与清除成功提示保留为必要的独立反馈。
   assert.ok(source.includes('但今天仍不能继续玩'))
+  assert.ok(!source.includes('（今日已临时加时 +'))
   assert.ok(source.includes('已清除今日临时加时，截止时间已还原。'))
 })
 
