@@ -111,8 +111,8 @@ function usage(ranges){
   return ranges.reduce((sum,[a,b])=>sum+b-a,0)
 }
 
-// Old clock data is `{day, ranges}`. Bonus fields are optional so it still loads;
-// when present they must be sane or the clock is treated as corrupt (fail closed).
+// Old clock data is `{day, ranges}`. Bonus/temp fields are optional so it still
+// loads; when present they must be sane or the clock is treated as corrupt.
 function clockData(raw){
   if(raw===null)return null
   const shared=JSON.parse(raw)
@@ -124,6 +124,8 @@ function clockData(raw){
     !Number.isSafeInteger(shared.bonusMs)||shared.bonusMs<0||shared.bonusMs>maxBonusMs
   ))throw Error()
   if(shared.redeemedToday!==undefined&&typeof shared.redeemedToday!=='boolean')throw Error()
+  if(shared.temporaryMs!==undefined&&(!Number.isSafeInteger(shared.temporaryMs)||shared.temporaryMs<0))throw Error()
+  if(shared.cutoffExtensionMs!==undefined&&(!Number.isSafeInteger(shared.cutoffExtensionMs)||shared.cutoffExtensionMs<0))throw Error()
   return shared
 }
 
@@ -163,12 +165,13 @@ export function createPlayLimit({
   // A hold is an independent pause reason (e.g. the task lock page). Holds never
   // touch `started`, so opening pause/start and task holds cannot cancel each other.
   const holds=new Set()
-  let bonusMs=0,redeemedToday=false
+  let bonusMs=0,redeemedToday=false,temporaryMs=0,cutoffExtensionMs=0
   const shown=()=>!away&&!doc?.hidden&&doc?.visibilityState!=='hidden'
   function snapshot(){
     const time=now(),d=new Date(time),today=[d.getFullYear(),d.getMonth()+1,d.getDate()].join('-')
     const midnight=d.setHours(0,0,0,0)
-    if(day!==today){day=today;ranges=[];bonusMs=0;redeemedToday=false}
+    const endOfToday=new Date(time);endOfToday.setHours(24,0,0,0);const endOfTodayAt=endOfToday.getTime()
+    if(day!==today){day=today;ranges=[];bonusMs=0;redeemedToday=false;temporaryMs=0;cutoffExtensionMs=0}
     const paused=holds.size>0
     try{
       const db=store(),config=settings(db.getItem(settingsKey))
@@ -178,22 +181,30 @@ export function createPlayLimit({
         const sharedBonus=shared.bonusMs??0
         bonusMs=Math.max(bonusMs,sharedBonus)
         if(shared.redeemedToday===true||sharedBonus>0)redeemedToday=true
+        const sharedTemp=shared.temporaryMs??0
+        temporaryMs=Math.max(temporaryMs,sharedTemp)
+        const sharedExtension=shared.cutoffExtensionMs??0
+        cutoffExtensionMs=Math.max(cutoffExtensionMs,sharedExtension)
       }
       const limit=config.limit
       const cutoff=config.cutoff===undefined?null:config.cutoff
       // Only opt-in grants *new* exchanges. An already approved bonus lives
       // in today's clock, independent of later changes to this preference.
       const allowStarBonus=config.allowStarBonus===true
-      const effectiveLimitMs=limit*minute+bonusMs
+      const effectiveLimitMs=limit*minute+bonusMs+temporaryMs
       // Time stops accruing at the cutoff even if no tick happened exactly then.
       // Calendar boundaries are in local time, even on days when the clock changes.
-      const cutoffAt=cutoff===null?Infinity:d.setHours(0,cutoff,0,0)
-      const endOfDay=cutoff===null?d.setHours(24,0,0,0):cutoffAt
+      // A parent-checked extension only applies to today and is capped at midnight.
+      let baseCutoffAt=0
+      if(cutoff!==null){const baseCutoffDate=new Date(midnight);baseCutoffDate.setHours(0,cutoff,0,0);baseCutoffAt=baseCutoffDate.getTime()}
+      const cutoffAt=cutoff===null?Infinity:Math.min(endOfTodayAt,baseCutoffAt+cutoffExtensionMs)
+      const endOfDay=cutoff===null?endOfTodayAt:cutoffAt
       const cutoffReached=time>=cutoffAt
+      const effectiveCutoff=cutoff===null?null:Math.min(1440,cutoff+Math.round(cutoffExtensionMs/minute))
       if(cursor!==null)
         ranges=record(ranges,Math.max(midnight,cursor),Math.min(time,cutoffAt),effectiveLimitMs-usage(ranges))
       const usedMs=usage(ranges),budgetRemainingMs=Math.max(0,effectiveLimitMs-usedMs)
-      const serialized=JSON.stringify({day,ranges,bonusMs,redeemedToday})
+      const serialized=JSON.stringify({day,ranges,bonusMs,redeemedToday,temporaryMs,cutoffExtensionMs})
       if(serialized!==raw)db.setItem(clockKey,serialized)
       // Precedence: parent pause (limit 0) beats cutoff, cutoff beats time-exhausted.
       let lockedReason=null
@@ -218,7 +229,8 @@ export function createPlayLimit({
       if(!redeemReason&&!redeemOptions.length)redeemReason=REDEEM_REASONS.insufficientTime
       cursor=started&&shown()&&!paused&&!locked&&remainingMs>0?time:null
       return {
-        day,limit,cutoff,usedMs,bonusMs,effectiveLimitMs,budgetRemainingMs,remainingMs,
+        day,limit,cutoff,effectiveCutoff,usedMs,bonusMs,temporaryMs,temporaryMinutes:Math.round(temporaryMs/minute),
+        cutoffExtensionMs,effectiveLimitMs,budgetRemainingMs,remainingMs,
         locked,lockedReason,
         paused,holds:[...holds],
         allowStarBonus,redeemedToday,canRedeem:!redeemReason,redeemReason,redeemOptions,
@@ -228,7 +240,8 @@ export function createPlayLimit({
     }catch{
       cursor=null
       return {
-        day,limit:0,cutoff:null,usedMs:0,bonusMs:0,effectiveLimitMs:0,budgetRemainingMs:0,remainingMs:0,
+        day,limit:0,cutoff:null,effectiveCutoff:null,usedMs:0,bonusMs:0,temporaryMs:0,temporaryMinutes:0,
+        cutoffExtensionMs:0,effectiveLimitMs:0,budgetRemainingMs:0,remainingMs:0,
         locked:true,lockedReason:LOCK_REASONS.storage,
         paused,holds:[...holds],
         allowStarBonus:false,redeemedToday:false,canRedeem:false,redeemReason:REDEEM_REASONS.storage,redeemOptions:[],
@@ -349,7 +362,7 @@ export function createPlayLimit({
     const nextBonus=minutes*minute
     const previousBonus=bonusMs,previousRedeemed=redeemedToday
     try{
-      store().setItem(clockKey,JSON.stringify({day,ranges,bonusMs:nextBonus,redeemedToday:true}))
+      store().setItem(clockKey,JSON.stringify({day,ranges,bonusMs:nextBonus,redeemedToday:true,temporaryMs,cutoffExtensionMs}))
     }catch{
       bonusMs=previousBonus;redeemedToday=previousRedeemed
       return {ok:false,code:REDEEM_REASONS.storage,error:storageError,state:snapshot()}
@@ -357,6 +370,39 @@ export function createPlayLimit({
     bonusMs=nextBonus;redeemedToday=true
     const next=update()
     return {ok:true,minutes,addedMs:nextBonus,bonusMs:next.bonusMs,state:next}
+  }
+
+  // Parent-only today extension. Adds 5/10/15 minutes to today's budget without
+  // touching the saved daily limit or the star-bank bonus/redeem fields. With
+  // extendCutoff it also extends today's effective cutoff (never the saved
+  // cutoff setting), capped at the end of today by the snapshot calculation.
+  function addTemporaryTime(minutes,{extendCutoff=false}={}){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    if(!validBonus(minutes))return {ok:false,code:'invalid_minutes',error:'临时加时只能选择 5、10、15 分钟。'}
+    const state=snapshot()
+    if(!state.storageOk)return {ok:false,code:'storage',error:storageError,state}
+    if(state.limit===0)return {ok:false,code:LOCK_REASONS.parentPaused,error:'当前已暂停游戏，请先调整每日上限，再临时增加时长。',state}
+    const wantsExtension=!!extendCutoff&&state.cutoff!==null
+    if(state.lockedReason===LOCK_REASONS.cutoff&&!wantsExtension)
+      return {ok:false,code:LOCK_REASONS.cutoff,error:'今天已到截止时间。如需继续，请勾选一并延长今日游玩截止时间。',state}
+    const addedMs=minutes*minute
+    const nextTemp=state.temporaryMs+addedMs
+    const nextExtension=wantsExtension?state.cutoffExtensionMs+addedMs:state.cutoffExtensionMs
+    const previousTemp=temporaryMs,previousExtension=cutoffExtensionMs
+    try{
+      store().setItem(clockKey,JSON.stringify({
+        day:state.day,ranges,bonusMs,redeemedToday,temporaryMs:nextTemp,cutoffExtensionMs:nextExtension
+      }))
+    }catch{
+      temporaryMs=previousTemp;cutoffExtensionMs=previousExtension
+      return {ok:false,code:'storage',error:storageError,state:snapshot()}
+    }
+    temporaryMs=nextTemp;cutoffExtensionMs=nextExtension
+    const next=update()
+    return {
+      ok:true,minutes,addedMs,temporaryMs:next.temporaryMs,cutoffExtensionMs:next.cutoffExtensionMs,
+      extendedCutoff:wantsExtension,state:next
+    }
   }
 
   // Optional transaction helper for the star-bank charge (kept in the upper
@@ -414,6 +460,7 @@ export function createPlayLimit({
     redeemStatus,
     addBonus,
     redeemBonus,
+    addTemporaryTime,
     hold,
     release,
     clearHolds,

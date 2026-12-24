@@ -114,6 +114,23 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       '<button type="button" class="family-close" aria-label="关闭">'+icon('close')+'</button></header>'+
     '<div class="family-stats"><span>今天已玩<b></b></span><span>今天还剩<b></b></span>'+
       '<div class="family-track" aria-hidden="true"><i></i></div></div>'+
+    '<div class="family-temp">'+
+      '<button type="button" class="family-temp-toggle" aria-expanded="false" aria-controls="family-temp-panel">'+
+        icon('clock')+'临时增加今日时长</button>'+
+      '<div class="family-temp-panel" id="family-temp-panel" hidden>'+
+        '<p class="family-temp-note">仅今天有效，不扣星光，不改每日固定时长。</p>'+
+        '<div class="family-temp-options" role="group" aria-label="临时增加分钟数">'+
+          [5,10,15].map(n=>'<button type="button" class="family-temp-option" data-temp-minutes="'+n+'" aria-pressed="false">+'+n+' 分钟</button>').join('')+
+        '</div>'+
+        '<label class="family-temp-cutoff" hidden><input type="checkbox" class="family-temp-cutoff-input"> <span class="family-temp-cutoff-text"></span></label>'+
+        '<div class="family-temp-actions">'+
+          '<button type="button" class="family-temp-confirm" disabled>确认增加</button>'+
+          '<button type="button" class="family-temp-cancel">取消</button>'+
+        '</div>'+
+      '</div>'+
+      '<div class="family-temp-foot"><span class="family-temp-cutoff-summary" hidden></span><span class="family-temp-budget" hidden></span><span class="family-temp-total" hidden></span>'+
+        '<span class="family-temp-msg" role="status" aria-live="polite"></span></div>'+
+    '</div>'+
     '<form novalidate autocomplete="off"></form>'+
     '<small>设置仅保存在本机的当前浏览器中。每天零点重新计时。</small>'+
     (typeof onGm==='function'?'<div class="family-gm-row">'+
@@ -122,10 +139,110 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   const stats=admin.querySelector('.family-stats')
   const [used,left]=stats.querySelectorAll('b')
   const meter=stats.querySelector('i')
+  const tempToggle=admin.querySelector('.family-temp-toggle')
+  const tempPanel=admin.querySelector('.family-temp-panel')
+  const tempOptions=[...admin.querySelectorAll('.family-temp-option')]
+  const tempCutoffRow=admin.querySelector('.family-temp-cutoff')
+  const tempCutoffInput=admin.querySelector('.family-temp-cutoff-input')
+  const tempCutoffText=admin.querySelector('.family-temp-cutoff-text')
+  const tempConfirm=admin.querySelector('.family-temp-confirm')
+  const tempCancel=admin.querySelector('.family-temp-cancel')
+  const tempCutoffSummary=admin.querySelector('.family-temp-cutoff-summary')
+  const tempBudget=admin.querySelector('.family-temp-budget')
+  const tempTotal=admin.querySelector('.family-temp-total')
+  const tempMsg=admin.querySelector('.family-temp-msg')
+  let tempSelected=0
+  let tempDay=''
   const form=admin.querySelector('form')
   const closeButton=admin.querySelector('.family-close')
   let mode,base,verifiedPin='',busy=false
   const timerHold=createFamilyTimerHold(control)
+
+  function endLabel(minutes){
+    return minutes>=1440?'次日 00:00':hhmm(minutes)
+  }
+
+  function syncTempOptions(state={}){
+    for(const button of tempOptions)button.setAttribute('aria-pressed',String(Number(button.dataset.tempMinutes)===tempSelected))
+    tempConfirm.disabled=!tempSelected
+    const cutoff=state.cutoff??null
+    const effective=state.effectiveCutoff??cutoff
+    if(cutoff===null||effective===null){
+      tempCutoffRow.hidden=true
+      tempCutoffInput.checked=false
+      tempCutoffInput.disabled=true
+      return
+    }
+    if(effective>=1440){
+      tempCutoffRow.hidden=false
+      tempCutoffInput.checked=false
+      tempCutoffInput.disabled=true
+      tempCutoffText.textContent='今日截止时间已至 24:00，不能再延长'
+      return
+    }
+    tempCutoffRow.hidden=false
+    tempCutoffInput.disabled=!tempSelected
+    if(!tempSelected){
+      tempCutoffText.textContent='一并延长今日游玩截止时间（选择时长后显示）'
+      return
+    }
+    const from=Math.max(0,Math.min(1440,Math.round(effective)))
+    const to=Math.min(1440,from+tempSelected)
+    tempCutoffText.textContent='一并延长今日游玩截止时间 '+endLabel(from)+'→'+endLabel(to)
+  }
+
+  function syncTempDisplay(state={}){
+    const total=state.temporaryMinutes??Math.round((state.temporaryMs??0)/60000)
+    const nextDay=state.day||''
+    if(tempDay&&nextDay&&tempDay!==nextDay){
+      tempMsg.textContent=''
+      tempMsg.classList.remove('warn')
+    }
+    if(nextDay)tempDay=nextDay
+    tempTotal.hidden=!(total>0)
+    tempTotal.textContent=total>0?'今日已临时加时 +'+total+' 分钟（仅今天有效）':''
+    const bonus=Math.round((state.bonusMs??0)/60000)
+    const limit=state.limit??0
+    const effective=Math.round((state.effectiveLimitMs??limit*60000)/60000)
+    tempBudget.hidden=!(total>0||bonus>0)
+    if(total>0||bonus>0){
+      const parts=['固定 '+limit]
+      if(total>0)parts.push('临时 '+total)
+      if(bonus>0)parts.push('星光 '+bonus)
+      tempBudget.textContent='今日有效上限：'+parts.join(' + ')+' = '+effective+' 分钟'
+    }
+    const extensionMinutes=Math.round((state.cutoffExtensionMs??0)/60000)
+    const hasExtendedCutoff=state.cutoff!=null&&state.effectiveCutoff!=null&&extensionMinutes>0
+    tempCutoffSummary.hidden=!hasExtendedCutoff
+    if(hasExtendedCutoff){
+      tempCutoffSummary.textContent='今日截止已顺延至 '+endLabel(state.effectiveCutoff)+'（配置仍为 '+hhmm(state.cutoff)+'，明天恢复）'
+    }
+    syncTempOptions(state)
+  }
+
+  function resetTempChooser(){
+    tempSelected=0
+    tempPanel.hidden=true
+    tempToggle.setAttribute('aria-expanded','false')
+    tempCutoffInput.checked=false
+    tempCutoffInput.disabled=true
+    tempConfirm.disabled=true
+    for(const button of tempOptions)button.setAttribute('aria-pressed','false')
+    tempMsg.textContent=''
+    tempMsg.classList.remove('warn')
+    syncTempOptions(control.snapshot())
+  }
+
+  function closeTempChooser(){
+    tempSelected=0
+    tempPanel.hidden=true
+    tempToggle.setAttribute('aria-expanded','false')
+    tempCutoffInput.checked=false
+    tempCutoffInput.disabled=true
+    tempConfirm.disabled=true
+    for(const button of tempOptions)button.setAttribute('aria-pressed','false')
+    syncTempOptions(control.snapshot())
+  }
 
   function update(state){
     if(state.locked){
@@ -158,6 +275,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       const fraction=total?state.usedMs/total:0
       meter.style.width=Math.min(100,fraction*100)+'%'
     }
+    syncTempDisplay(state)
     if(!busy&&changed(state))reset(state)
   }
 
@@ -176,6 +294,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
 
   function render(next){
     mode=next
+    resetTempChooser()
     const setup=mode==='setup',verify=mode==='verify',storage=mode==='storage'
     const hint=storage?'请允许此网站保存本地数据，检查可用空间后重试。':
       verify?'请输入家长密码，查看和调整每日上限。':
@@ -220,6 +339,92 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     }
     const starSettings=form.querySelector('.family-star-settings')
     if(starSettings)starSettings.onclick=()=>{if(!busy)onStarSettings()}
+  }
+
+  tempToggle.onclick=()=>{
+    if(busy)return
+    if(mode!=='edit'){
+      const state=control.snapshot()
+      tempMsg.textContent=mode==='storage'
+        ? '暂时保存不了游玩时间，请检查浏览器设置后再试。'
+        : mode==='setup'
+        ? '请先设置家长密码并进入设置，再临时增加今日时长。'
+        : '请先输入家长密码并进入设置，再临时增加今日时长。'
+      tempMsg.classList.remove('warn')
+      const pin=form.querySelector('#family-pin')
+      if(pin){pin.focus();pin.select?.()}
+      return
+    }
+    if(!tempPanel.hidden){closeTempChooser();return}
+    tempMsg.textContent=''
+    tempMsg.classList.remove('warn')
+    tempSelected=0
+    tempCutoffInput.checked=false
+    tempPanel.hidden=false
+    tempToggle.setAttribute('aria-expanded','true')
+    syncTempOptions(control.snapshot())
+  }
+
+  for(const button of tempOptions){
+    button.onclick=()=>{
+      if(busy)return
+      tempSelected=Number(button.dataset.tempMinutes)||0
+      tempMsg.textContent=''
+      tempMsg.classList.remove('warn')
+      syncTempOptions(control.snapshot())
+    }
+  }
+
+  tempCancel.onclick=()=>{if(!busy)closeTempChooser()}
+
+  tempConfirm.onclick=async()=>{
+    if(busy||mode!=='edit'||!tempSelected)return
+    const state=control.snapshot()
+    if(changed(state)){
+      update(state)
+      tempMsg.textContent='设置已更新，请重新输入。'
+      return
+    }
+    const minutes=tempSelected
+    const extendCutoff=tempCutoffInput.checked&&state.cutoff!==null
+    busy=true
+    tempToggle.disabled=true
+    tempConfirm.disabled=true
+    tempCancel.disabled=true
+    tempCutoffInput.disabled=true
+    for(const el of tempOptions)el.disabled=true
+    let result
+    try{result=control.addTemporaryTime(minutes,{extendCutoff})}
+    catch{result={ok:false,error:'暂时无法保存，请稍后重试。'}}
+    busy=false
+    tempToggle.disabled=false
+    tempCancel.disabled=false
+    for(const el of tempOptions)el.disabled=false
+    if(!result.ok){
+      const latest=control.snapshot()
+      update(latest)
+      tempMsg.textContent=result.error||'暂时无法保存，请稍后重试。'
+      tempMsg.classList.add('warn')
+      tempCutoffInput.disabled=!tempSelected
+      tempConfirm.disabled=!tempSelected
+      return
+    }
+    const latest=result.state||control.snapshot()
+    const total=latest.temporaryMinutes??Math.round((latest.temporaryMs??0)/60000)
+    closeTempChooser()
+    update(latest)
+    const stillLocked=!latest.storageOk||latest.locked
+    tempMsg.classList.toggle('warn',stillLocked)
+    if(stillLocked){
+      const why=latest.lockedReason==='cutoff'
+        ? '延长后的截止时间仍早于当前时间，还需继续延长才能游玩。'
+        : latest.lockedReason==='parent_paused'
+          ? '当前已暂停游戏，恢复固定上限后才能游玩。'
+          : '今天已用时长仍达到有效上限，还需继续增加时长或调高固定上限。'
+      tempMsg.textContent='已记录 '+result.minutes+' 分钟，但今天仍不能继续玩：'+why+'（今日已临时加时 +'+total+' 分钟）'
+    }else{
+      tempMsg.textContent='已为今天增加 '+result.minutes+' 分钟，仅今天有效。'+(extendCutoff?'并已顺延今日截止时间至 '+endLabel(latest.effectiveCutoff)+'。':'')+' 今日已临时加时 +'+total+' 分钟。'
+    }
   }
 
   function open(){

@@ -1,6 +1,7 @@
 :root{
   --brown:#663a24;--dark:#532d20;--teal:#167c70;--cream:#fffae3;
   --top:max(18px,env(safe-area-inset-top));--left:max(22px,env(safe-area-inset-left));
+  --clock-drop:clamp(6px,1.1vmin,10px);
   --hud:clamp(48px,6.8vmin,68px);--dock:clamp(63px,9.85vmin,97px);
   --puff:0 4px 0 #eac681,0 6px 0 #9e623b40,0 8px 16px #4d3b262e,inset 0 3px 1px #fff;
   --round:ui-rounded,'Arial Rounded MT Bold','Nunito','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif
