@@ -27,7 +27,7 @@
 .family-close .icon{width:58%;height:58%;filter:brightness(0) invert(1)}
 .family-admin form,.family-new:not(:empty){display:grid;gap:var(--row-gap)}
 .family-admin form{padding-top:var(--row-gap)}
-.family-dialog p.family-save-hint{font-size:.85em;font-weight:700;line-height:1.5}
+.family-dialog p.family-save-hint{font-size:.85em;font-weight:700;line-height:1.5;text-align:center}
 .family-clear-temp-wrap{white-space:nowrap}
 .family-clear-temp-wrap[hidden]{display:none}
 .family-clear-temp{
@@ -113,7 +113,7 @@
   text-underline-offset:.2em;font-size:.95em;
 }
 .family-temp-foot{display:grid;gap:4px;justify-items:center}
-.family-temp-total{font-size:.85em;color:#0b776a;font-weight:800}
+.family-temp-total{font-size:.85em;color:#0b776a;font-weight:800;text-align:center}
 .family-temp-total[hidden]{display:none}
 .family-temp-msg{font-size:.85em;line-height:1.35;color:#0b776a;text-align:center;font-weight:700}
 .family-temp-msg.warn{color:#a53a1c}

@@ -216,7 +216,7 @@ test('临时加时修订：入口仅编辑态显示；编辑提示改小字号�
   assert.ok(source.includes("clearDialog.addEventListener('cancel'"))
   // 字号：编辑提示与「今日已临时加时 +X 分钟」一致（.85em）；链接措辞与链接按钮样式。
   assert.match(css, /\.family-dialog p\.family-save-hint\{font-size:\.85em/)
-  assert.match(css, /\.family-temp-total\{font-size:\.85em/)
+  assert.match(css, /\.family-temp-total\{font-size:\.85em[^}]*text-align:center/)
   assert.ok(css.includes('.family-clear-temp-wrap[hidden]{display:none}'))
   assert.ok(css.includes('.family-clear-temp{'))
   assert.match(css, /\.family-temp\[hidden\],\.family-temp-toggle\[hidden\]\{display:none\}/)
@@ -236,4 +236,10 @@ test('临时加时摘要精简：仅单行「今日已临时加时 +X 分钟。�
   // 锁定警告与清除成功提示保留为必要的独立反馈。
   assert.ok(source.includes('但今天仍不能继续玩'))
   assert.ok(source.includes('已清除今日临时加时，截止时间已还原。'))
+})
+
+test('临时加时摘要与编辑提示居中显示', () => {
+  assert.match(css, /\.family-temp-total\{font-size:\.85em[^}]*text-align:center/)
+  assert.match(css, /\.family-dialog p\.family-save-hint\{[^}]*text-align:center/)
+  assert.match(css, /\.family-temp-msg\{[^}]*text-align:center/)
 })
