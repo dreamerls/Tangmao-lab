@@ -67,6 +67,7 @@ const toast=$('#toast'),askBox=$('#askFirst'),toybox=$('#toybox')
 let grove=null,groveResult=null,reefAction=null,nextSong=0
 let kingdomVisit=null,hunt=0,diving=null
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
+let bankWelcomeDone=false
 let going=false,toastTimer,waitingSave=false
 let indoors=false,night=false,room='',toDoor='',aisle='food'
 let heartCue,trailIndex=-1
@@ -556,6 +557,9 @@ function show(pageName='',section='',speak=true){
   if(current!==pageName)hush()
   page=pageName
   if(!page||['dig','pool','map','fishing'].includes(page))room=''
+  // Welcome is once per bank-room visit: leaving the bank context resets it;
+  // opening/closing task, achievement, settings or parent panels does not.
+  if(page!=='bank'&&room!=='bank')bankWelcomeDone=false
   toDoor=''
   indoors=!!room
   setMusicScene(page==='far'||!indoors?'island':room)
@@ -634,7 +638,7 @@ function show(pageName='',section='',speak=true){
     game.dataset.mode='home'
     action.innerHTML=bankView()
     read=STAR_BANK_WELCOME
-    if(speak&&current!=='bank')say(read)
+    if(speak&&!bankWelcomeDone){say(read);bankWelcomeDone=true}
     return
   }
   if(['starTasks','taskLock','starBank'].includes(page)){

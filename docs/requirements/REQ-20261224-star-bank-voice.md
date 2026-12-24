@@ -9,6 +9,8 @@
 > 关联文档：`docs/07-音频与朗读.md`、`docs/08-测试与验收.md`；模板 `docs/09-需求与变更模板.md`
 >
 > 布局修订（2026-12-24，用户“直接修改实施”）：成就页喇叭从确认按钮旁移到**每张成就卡底部左侧**，与成就徽章左对齐；确认按钮仍靠右（两者分居 `.sb-ach-actions` 两端）。其余规则/文案不变。
+>
+> 欢迎语修订（2026-12-25）：欢迎语改为“欢迎来到星光时间银行！看看今日任务和星光成就吧。赚取星光可以兑换游玩时间哦。”；**每次进入银行房间只播一次**，银行场景内开关任务/成就/设置/家长后台不重播，离开银行再进入重新计一次；任务/成就介绍规则不变。详见 `REQ-20261225-welcome-parent-temp-revision.md`。
 
 ## 1. 背景与目标
 
@@ -44,7 +46,7 @@
 
 | 场景 | 文案 |
 |---|---|
-| 银行欢迎语（进入银行房间） | **“欢迎来到星光时间银行！摸一摸星羽，或看看今日任务、星光成就和星光流水吧。赚取星光可以兑换游玩时间哦。”** |
+| 银行欢迎语（进入银行房间） | **“欢迎来到星光时间银行！看看今日任务和星光成就吧。赚取星光可以兑换游玩时间哦。”**（2026-12-25 修订） |
 | 今日任务一句话介绍 | **“今天的小任务都在这里啦，完成以后请家长确认，就能攒下星光哦！”** |
 | 星光成就一句话介绍 | **“每一份小坚持都会发光，完成成就后请家长确认，就能领到星光奖励啦！”** |
 
@@ -54,7 +56,7 @@
 
 | 场景 | 自动播报 | 说明 |
 |---|---|---|
-| 进入星光时间银行房间（`.bank-world`） | 欢迎语 | `show('bank')` 且 `speak` 为真、不是同页重绘时读一次 |
+| 进入星光时间银行房间（`.bank-world`） | 欢迎语 | 每次进入银行房间读一次；银行场景内开关任务/成就/设置/家长后台不重播；离开银行再进入重新计一次（`bankWelcomeDone`） |
 | 打开今日任务（`starTasks` 弹窗或银行 `tasks` 页签） | 今日任务通用介绍 | 不逐条念任务；同页/当前页签重复点击不重播；无任务时不自动读 |
 | 进入星光成就（`ach-all` / `ach-todo` / `ach-done`） | 星光成就通用介绍 | 从其它页面/页签进入时读一次；成就页内切换筛选不重播；无任何成就时不自动读 |
 | 成就页内切换筛选、任务/成就同页刷新、完成/确认后重绘 | 不自动播报 | `show(..., speak=false)` 或同页签判定 |
@@ -101,7 +103,7 @@
 | 文件 | 改动 |
 |---|---|
 | `src/starBankView.js` | 新增 `STAR_BANK_WELCOME`、`STAR_TASKS_INTRO`、`STAR_ACHIEVEMENTS_INTRO`、`taskSpeech(task)`、`achievementSpeech(a, day)`；`taskCard` / `achievementCard` / `starTaskLockView` 增加喇叭按钮（成就卡操作行顺序为 **喇叭→确认按钮**）；`starTasksView` / `starBankView` 增加 `autoRead`（任务/成就有效条目才非空；兑换/流水为空）；`starTaskLockView` / `lockMissingView` 的 `autoRead` 为空；保持 `read` 与原渲染。 |
-| `src/main.js` | `show()` 捕获 `currentSub`；`bank` 分支 `read=STAR_BANK_WELCOME`，`speak && current!=='bank'` 时 `say`；星页面分支仅对 `starTasks`、进入 `tasks` 页签、进入 ach 页签首次时 `say(detail.autoRead)`；进入兑换/流水 `hush()`；`taskLock` 不自动。新增 `case 'taskSpeak'` / `case 'achSpeak'` 手动动作（静音先开启声音，再 `say(taskSpeech/achievementSpeech)`）；`taskLock` 的 action 白名单放行 `taskSpeak`。 |
+| `src/main.js` | `show()` 捕获 `currentSub`；`bank` 分支 `read=STAR_BANK_WELCOME`，每次进入银行房间仅在 `speak && !bankWelcomeDone` 时 `say` 并置位；离开银行上下文（`page!=='bank'&&room!=='bank'`）清零；星页面分支仅对 `starTasks`、进入 `tasks` 页签、进入 ach 页签首次时 `say(detail.autoRead)`；进入兑换/流水 `hush()`；`taskLock` 不自动。新增 `case 'taskSpeak'` / `case 'achSpeak'` 手动动作（静音先开启声音，再 `say(taskSpeech/achievementSpeech)`）；`taskLock` 的 action 白名单放行 `taskSpeak`。 |
 | `src/starBank.css` | `.sb-speak` 44px 显式尺寸/颜色；`.sb-task-meta>.sb-speak`、`.sb-lock-kicker-row` 布局；`.sb-ach-actions{display:flex;align-items:center;justify-content:space-between;gap:6px;width:100%}` 让喇叭左对齐徽章、确认按钮靠右。不改其他既有规则。 |
 | `test/starBankView.test.js` | 重写旧“星光无喇叭”断言；新增固定文案/单条播报/`autoRead`/喇叭位置与可达性测试；触控规则加入 `.sb-speak{44}`。 |
 | `test/starBankPolish.test.js` | 重写 `main.js` 旧“移除星光全部语音”断言：欢迎语、任务/成就介绍自动，兑换/流水静默 `hush`，手动动作、静音先开声、`taskLock` 放行 `taskSpeak`；保留原有非星光朗读、取消确认静默、成功提示无语音等断言。 |

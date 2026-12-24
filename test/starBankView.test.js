@@ -1182,7 +1182,7 @@ test('star bank views keep detailed read text and no generic read-all; speakers 
 })
 
 test('star bank voice copy and per-item speech use actual content without leaking HTML or undefined', () => {
-  assert.equal(STAR_BANK_WELCOME, '欢迎来到星光时间银行！摸一摸星羽，或看看今日任务、星光成就和星光流水吧。赚取星光可以兑换游玩时间哦。')
+  assert.equal(STAR_BANK_WELCOME, '欢迎来到星光时间银行！看看今日任务和星光成就吧。赚取星光可以兑换游玩时间哦。')
   assert.equal(STAR_TASKS_INTRO, '今天的小任务都在这里啦，完成以后请家长确认，就能攒下星光哦！')
   assert.equal(STAR_ACHIEVEMENTS_INTRO, '每一份小坚持都会发光，完成成就后请家长确认，就能领到星光奖励啦！')
   for (const copy of [STAR_BANK_WELCOME, STAR_TASKS_INTRO, STAR_ACHIEVEMENTS_INTRO]) {

@@ -44,7 +44,7 @@ export const STAR_BANK_TABS = Object.freeze([
 ])
 
 // 2026-12-24 语音播报：只有这三句固定引导会自动朗读；具体任务/成就只在点击喇叭时朗读。
-export const STAR_BANK_WELCOME = '欢迎来到星光时间银行！摸一摸星羽，或看看今日任务、星光成就和星光流水吧。赚取星光可以兑换游玩时间哦。'
+export const STAR_BANK_WELCOME = '欢迎来到星光时间银行！看看今日任务和星光成就吧。赚取星光可以兑换游玩时间哦。'
 export const STAR_TASKS_INTRO = '今天的小任务都在这里啦，完成以后请家长确认，就能攒下星光哦！'
 export const STAR_ACHIEVEMENTS_INTRO = '每一份小坚持都会发光，完成成就后请家长确认，就能领到星光奖励啦！'
 

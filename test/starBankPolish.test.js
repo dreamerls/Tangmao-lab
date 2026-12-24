@@ -297,7 +297,9 @@ test('main.js auto-speaks only the star-bank welcome and two intros, plus manual
   // 2026-12-24：进入银行房间自动欢迎；只有任务/成就通用介绍自动读，其余星页面静默。
   assert.ok(main.includes("STAR_BANK_WELCOME, taskSpeech, achievementSpeech"))
   assert.ok(main.includes('read=STAR_BANK_WELCOME'))
-  assert.ok(main.includes("if(speak&&current!=='bank')say(read)"))
+  assert.ok(main.includes('let bankWelcomeDone=false'))
+  assert.ok(main.includes("if(page!=='bank'&&room!=='bank')bankWelcomeDone=false"))
+  assert.ok(main.includes("if(speak&&!bankWelcomeDone){say(read);bankWelcomeDone=true}"))
   assert.ok(main.includes("if(speak&&detail.autoRead)say(detail.autoRead)"))
   assert.ok(main.includes("if(speak&&(current!=='starBank'||previous!=='tasks')&&detail.autoRead)say(detail.autoRead)"))
   assert.ok(main.includes("if(speak&&!(current==='starBank'&&previous.startsWith('ach-'))&&detail.autoRead)say(detail.autoRead)"))

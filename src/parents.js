@@ -115,7 +115,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     '<div class="family-stats"><span>今天已玩<b></b></span><span>今天还剩<b></b></span>'+
       '<div class="family-track" aria-hidden="true"><i></i></div></div>'+
     '<div class="family-temp">'+
-      '<button type="button" class="family-temp-toggle" aria-expanded="false" aria-controls="family-temp-panel">'+
+      '<button type="button" class="family-temp-toggle" aria-expanded="false" aria-controls="family-temp-panel" hidden>'+
         icon('clock')+'临时增加今日时长</button>'+
       '<div class="family-temp-panel" id="family-temp-panel" hidden>'+
         '<p class="family-temp-note">仅今天有效，不扣星光，不改每日固定时长。</p>'+
@@ -136,9 +136,19 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     (typeof onGm==='function'?'<div class="family-gm-row">'+
       '<button type="button" class="family-gm" aria-label="打开 GM 测试工具，需要输入 GM 口令">'+
       icon('lock')+'GM 测试工具</button></div>':''))
+  const clearDialog=familyDialog('clear',
+    '<header><h2 id="family-clear-title" tabindex="-1">'+icon('clock')+'清除临时时长</h2>'+
+      '<button type="button" class="family-close clear-close" aria-label="关闭清除确认">'+icon('close')+'</button></header>'+
+    '<p class="family-clear-question">确认要清除今日已增加的临时游玩时长吗？</p>'+
+    '<div class="family-error clear-error" role="alert"></div>'+
+    '<div class="family-clear-actions">'+
+      '<button type="button" class="family-clear-cancel">取消</button>'+
+      '<button type="button" class="family-clear-ok">'+icon('check')+'确认清除</button>'+
+    '</div>')
   const stats=admin.querySelector('.family-stats')
   const [used,left]=stats.querySelectorAll('b')
   const meter=stats.querySelector('i')
+  const tempRoot=admin.querySelector('.family-temp')
   const tempToggle=admin.querySelector('.family-temp-toggle')
   const tempPanel=admin.querySelector('.family-temp-panel')
   const tempOptions=[...admin.querySelectorAll('.family-temp-option')]
@@ -151,8 +161,15 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   const tempBudget=admin.querySelector('.family-temp-budget')
   const tempTotal=admin.querySelector('.family-temp-total')
   const tempMsg=admin.querySelector('.family-temp-msg')
+  const clearError=clearDialog.querySelector('.clear-error')
+  const clearClose=clearDialog.querySelector('.clear-close')
+  const clearCancel=clearDialog.querySelector('.family-clear-cancel')
+  const clearOk=clearDialog.querySelector('.family-clear-ok')
   let tempSelected=0
   let tempDay=''
+  let tempClearWrap=null
+  let tempClearLink=null
+  let clearBusy=false
   const form=admin.querySelector('form')
   const closeButton=admin.querySelector('.family-close')
   let mode,base,verifiedPin='',busy=false
@@ -217,6 +234,10 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     if(hasExtendedCutoff){
       tempCutoffSummary.textContent='今日截止已顺延至 '+endLabel(state.effectiveCutoff)+'（配置仍为 '+hhmm(state.cutoff)+'，明天恢复）'
     }
+    const hasClear=total>0||extensionMinutes>0
+    if(tempClearWrap)tempClearWrap.hidden=!hasClear
+    const hasTempInfo=total>0||bonus>0||hasExtendedCutoff||tempMsg.textContent.trim().length>0
+    tempRoot.hidden=tempToggle.hidden&&!hasTempInfo
     syncTempOptions(state)
   }
 
@@ -242,6 +263,53 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
     tempConfirm.disabled=true
     for(const button of tempOptions)button.setAttribute('aria-pressed','false')
     syncTempOptions(control.snapshot())
+  }
+
+  function openClearConfirm(){
+    if(busy||clearBusy||!admin.open||mode!=='edit'||!tempClearLink||tempClearLink.hidden)return
+    clearError.textContent=''
+    clearOk.disabled=false
+    clearCancel.disabled=false
+    clearClose.disabled=false
+    clearDialog.showModal()
+    clearCancel.focus()
+  }
+
+  function closeClearConfirm(){
+    if(!clearDialog.open)return
+    clearDialog.close()
+    const target=tempClearLink&&!tempClearLink.hidden&&tempClearLink.isConnected!==false?tempClearLink:tempToggle
+    if(target&&!target.hidden)target.focus?.({preventScroll:true})
+  }
+
+  clearCancel.onclick=()=>{if(!clearBusy)closeClearConfirm()}
+  clearClose.onclick=()=>{if(!clearBusy)closeClearConfirm()}
+  clearDialog.addEventListener('cancel',ev=>{ev.preventDefault();if(!clearBusy)closeClearConfirm()})
+  clearDialog.addEventListener('click',ev=>{if(ev.target===clearDialog&&!clearBusy)closeClearConfirm()})
+  clearOk.onclick=async()=>{
+    if(clearBusy||!admin.open)return
+    clearBusy=true
+    clearOk.disabled=true
+    clearCancel.disabled=true
+    clearClose.disabled=true
+    clearError.textContent=''
+    let result
+    try{result=control.clearTemporaryTime?control.clearTemporaryTime():{ok:false,error:'暂时无法清除，请稍后重试。'}}
+    catch{result={ok:false,error:'暂时无法清除，请稍后重试。'}}
+    clearBusy=false
+    clearOk.disabled=false
+    clearCancel.disabled=false
+    clearClose.disabled=false
+    if(!result.ok){
+      clearError.textContent=result.error||'暂时无法清除，请稍后重试。'
+      return
+    }
+    const latest=result.state||control.snapshot()
+    clearDialog.close()
+    update(latest)
+    tempMsg.classList.remove('warn')
+    tempMsg.textContent='已清除今日临时加时，截止时间已还原。'
+    tempToggle.focus?.({preventScroll:true})
   }
 
   function update(state){
@@ -294,13 +362,17 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
 
   function render(next){
     mode=next
+    tempToggle.hidden=next!=='edit'
     resetTempChooser()
-    const setup=mode==='setup',verify=mode==='verify',storage=mode==='storage'
+    const setup=mode==='setup',verify=mode==='verify',storage=mode==='storage',editing=mode==='edit'
     const hint=storage?'请允许此网站保存本地数据，检查可用空间后重试。':
       verify?'请输入家长密码，查看和调整每日上限。':
       setup?'首次使用，请家长设置密码、每日时长和截止时间，并记好密码。':'保存后立即生效，今天已玩的时间会保留。'
     const action=storage?'重试':verify?'进入设置':setup?'设置密码并保存':'保存设置'
-    form.innerHTML='<p>'+hint+'</p>'+
+    const clearMarkup=editing
+      ?'<span class="family-clear-temp-wrap" hidden>您也可以<span class="family-clear-temp-bracket">「</span><button type="button" class="family-clear-temp">清除临时时长</button><span class="family-clear-temp-bracket">」</span></span>'
+      :''
+    form.innerHTML='<p'+(editing?' class="family-save-hint"':'')+'>'+hint+clearMarkup+'</p>'+
       (setup||verify?pinField('pin',setup?'设置密码':'家长密码'):'')+
       (setup?pinField('confirm','确认密码'):'')+
       (setup||mode==='edit'?limitFields(base):'')+
@@ -308,6 +380,10 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       (mode==='edit'&&typeof onStarSettings==='function'?'<button type="button" class="family-star-settings" aria-haspopup="dialog">'+icon('bank')+'星光时间银行设置</button>':'')+
       '<div class="family-error" role="alert"></div>'+
       '<button type="submit">'+icon(verify?'lock':'check')+action+'</button>'
+    tempClearWrap=form.querySelector('.family-clear-temp-wrap')
+    tempClearLink=form.querySelector('.family-clear-temp')
+    if(tempClearLink)tempClearLink.onclick=openClearConfirm
+    syncTempDisplay(base)
     const limit=form.querySelector('#family-limit')
     if(!limit)return
     const presets=form.querySelectorAll('[data-minutes]')

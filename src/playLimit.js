@@ -181,10 +181,11 @@ export function createPlayLimit({
         const sharedBonus=shared.bonusMs??0
         bonusMs=Math.max(bonusMs,sharedBonus)
         if(shared.redeemedToday===true||sharedBonus>0)redeemedToday=true
-        const sharedTemp=shared.temporaryMs??0
-        temporaryMs=Math.max(temporaryMs,sharedTemp)
-        const sharedExtension=shared.cutoffExtensionMs??0
-        cutoffExtensionMs=Math.max(cutoffExtensionMs,sharedExtension)
+        // Parent temp controls are shared state: read the stored value as the
+        // source of truth so a clear on another tab cannot be resurrected by a
+        // stale in-memory amount here.
+        temporaryMs=shared.temporaryMs??0
+        cutoffExtensionMs=shared.cutoffExtensionMs??0
       }
       const limit=config.limit
       const cutoff=config.cutoff===undefined?null:config.cutoff
@@ -405,6 +406,31 @@ export function createPlayLimit({
     }
   }
 
+  // Parent recovery: clear all temporary time added for today and restore the
+  // effective cutoff to the configured cutoff. Today's played ranges, the fixed
+  // daily limit, star-bank bonus/redeem fields and the saved settings stay.
+  function clearTemporaryTime(){
+    if(disposed)return {ok:false,code:'disposed',error:'计时模块已关闭，请刷新页面后重试。'}
+    const state=snapshot()
+    if(!state.storageOk)return {ok:false,code:'storage',error:storageError,state}
+    if(state.temporaryMs<=0&&state.cutoffExtensionMs<=0)
+      return {ok:false,code:'nothing_to_clear',error:'今天还没有临时增加的时长。',state}
+    const previousTemp=temporaryMs,previousExtension=cutoffExtensionMs
+    try{
+      store().setItem(clockKey,JSON.stringify({
+        day:state.day,ranges,bonusMs,redeemedToday,temporaryMs:0,cutoffExtensionMs:0
+      }))
+    }catch{
+      temporaryMs=previousTemp;cutoffExtensionMs=previousExtension
+      return {ok:false,code:'storage',error:storageError,state:snapshot()}
+    }
+    temporaryMs=0;cutoffExtensionMs=0
+    const next=update()
+    return {
+      ok:true,clearedMs:state.temporaryMs,clearedExtensionMs:state.cutoffExtensionMs,state:next
+    }
+  }
+
   // Optional transaction helper for the star-bank charge (kept in the upper
   // layer): validate -> charge(minutes) -> addBonus; if the clock write then
   // fails, refund(chargeResult, minutes) is awaited so stars are not lost.
@@ -461,6 +487,7 @@ export function createPlayLimit({
     addBonus,
     redeemBonus,
     addTemporaryTime,
+    clearTemporaryTime,
     hold,
     release,
     clearHolds,

@@ -194,3 +194,31 @@ test('临时加时：统计下方入口、PIN 验证后才显示选项，支持�
   assert.ok(css.includes('.family-temp-cutoff'))
   assert.ok(css.includes('.family-temp-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))'))
 })
+
+test('临时加时修订：入口仅编辑态显示；编辑提示改小字号并带清除链接与二次确认', () => {
+  // 入口默认 hidden；render 只在 edit 态显示；非编辑态已有临时说明仍由 syncTempDisplay 保留。
+  assert.ok(source.includes('class="family-temp-toggle" aria-expanded="false" aria-controls="family-temp-panel" hidden'))
+  assert.ok(source.includes("tempToggle.hidden=next!=='edit'"))
+  assert.ok(source.includes('tempRoot.hidden=tempToggle.hidden&&!hasTempInfo'))
+  // 编辑态提示句 + 仅链接词「清除临时时长」；括号不是链接样式的一部分。
+  assert.ok(source.includes('保存后立即生效，今天已玩的时间会保留。'))
+  assert.ok(source.includes('您也可以<span class="family-clear-temp-bracket">「</span><button type="button" class="family-clear-temp">清除临时时长</button><span class="family-clear-temp-bracket">」</span>'))
+  assert.ok(source.includes("form.querySelector('.family-clear-temp-wrap')"))
+  assert.ok(source.includes('tempClearWrap.hidden=!hasClear'))
+  // 二次确认弹窗文案、按钮、动作接线。
+  assert.ok(source.includes('确认要清除今日已增加的临时游玩时长吗？'))
+  assert.ok(source.includes('清除临时时长</h2>'))
+  assert.ok(source.includes('family-clear-cancel">取消</button>'))
+  assert.ok(source.includes('family-clear-ok">'))
+  assert.ok(source.includes('control.clearTemporaryTime'))
+  assert.ok(source.includes("control.clearTemporaryTime?control.clearTemporaryTime()"))
+  assert.ok(source.includes('已清除今日临时加时，截止时间已还原。'))
+  assert.ok(source.includes("clearDialog.addEventListener('cancel'"))
+  // 字号：编辑提示与「今日已临时加时 +X 分钟」一致（.85em）；链接措辞与链接按钮样式。
+  assert.match(css, /\.family-dialog p\.family-save-hint\{font-size:\.85em/)
+  assert.match(css, /\.family-temp-total\{font-size:\.85em/)
+  assert.ok(css.includes('.family-clear-temp-wrap[hidden]{display:none}'))
+  assert.ok(css.includes('.family-clear-temp{'))
+  assert.match(css, /\.family-temp\[hidden\],\.family-temp-toggle\[hidden\]\{display:none\}/)
+  assert.ok(css.includes('.family-clear-actions'))
+})
