@@ -230,7 +230,7 @@
 
 ## 8. 实施记录（2026-12-24，Lead 已回填）
 
-- **实施分支/提交**：`Tangmao-lab-dev`（`dev`）。截至 2026-12-24 文档收尾，实现与 feature 文档改动仍在工作区，由 Lead 统一提交；分支/worktree 约定提交 `cb4a18d` 已包含 `docs/11` 与旧 `REQ-20261217-star-bank.md` 的指向更新。未同步 `main`、`harmony-main`。
+- **实施分支/提交**：`Tangmao-lab-dev`（`dev`）。实现、测试与 feature 文档已提交为 `1b2cd8a feat(family): 临时增加今日时长并修复倒计时与伙伴提示重叠`；分支/worktree 约定提交 `cb4a18d` 已包含 `docs/11` 与旧 `REQ-20261217-star-bank.md` 的指向更新（并已 cherry-pick 到 `harmony-main`，仅文档对齐）。未 push；未同步 `main`；未将本功能同步到 `harmony-main`。
 - **实际改动文件**：
   - 实现：`src/playLimit.js`、`src/parents.js`、`src/parents.css`、`src/playClock.css`、`src/levels.css`、`src/style.css`。
   - UX 收尾（2026-12-24，同批）：`src/parents.js`、`src/parents.css`、`src/levels.css`（未改测试）。
