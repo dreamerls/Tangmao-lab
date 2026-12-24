@@ -6,7 +6,7 @@ import {
   question, answer, cropLeft, cropQuestion, answerCrop, toys, gear, cost, animals, recipes, crops,
   meals, ingredients, resources, homeLimit, cans, food, foodFullness, hungry, canGoOut,
   playerRank, xpLimit, xpThresholds, xpLeft, addXp, canSkill, useSkill, skillCost, skills,
-  waterAll, hint, dailyStatus, today, rewardLimits, login
+  waterAll, hint, dailyStatus, today, rewardLimits, login, redeemUnicorn, unicornCost
 } from '../src/game.js'
 import {
   STAR_BANK_VERSION, LEDGER_LIMIT, LEDGER_BYTE_LIMIT,
@@ -17,6 +17,21 @@ import {STAR_BANK_DEFAULTS} from '../src/starBankDefaults.js'
 const reload = s => validate(JSON.parse(JSON.stringify(s)))
 const hour = 3600000
 const freshDay = () => ({date:today(),count:0,login:0,math:0,games:0,freeHint:true})
+
+function withCompanion(id,extraCoins=0){
+  const s=newGame()
+  if(id==='unicorn'){
+    s.xp=xpThresholds[19]
+    s.mushroom.invitation=true
+    s.kingdom.relics=unicornCost
+    s.coins=extraCoins
+    assert.ok(redeemUnicorn(s))
+  }else{
+    s.coins=animals[id].price+extraCoins
+    assert.ok(adopt(s,id))
+  }
+  return s
+}
 
 function rejected(s, action, expected = false) {
   const before = structuredClone(s)
@@ -236,13 +251,14 @@ test('each food restores its own value, caps at 100 and can still be shared when
   assert.deepEqual(foodFullness,{
     carrot:15,berry:15,corn:15,fish:25,apple:20,cookie:20,
     salad:35,soup:40,rice:45,cake:45,noodles:55,royal:70,bento:75,
-    dogCan:60,catCan:60,bunnyCan:60,foxCan:60,parrotCan:60,penguinCan:60
+    dogCan:60,catCan:60,bunnyCan:60,foxCan:60,parrotCan:60,penguinCan:60,unicornCan:60,
+    clownfishMeal:35,blueTangMeal:38,pufferMeal:40,butterflyfishMeal:45,squidMeal:48,
+    seahorseMeal:50,lobsterMeal:60,dungenessMeal:65,mantaMeal:75,kingCrabMeal:85
   })
   for(const item of food){
-    const s=newGame()
+
     const id=cans.includes(item)?item.slice(0,-3):'dog'
-    s.coins=animals[id].price
-    assert.ok(adopt(s,id))
+    const s=withCompanion(id),xp=s.xp
     const p=s.friends[id]
     s.bag[item]=3
     p.fullness=0
@@ -255,20 +271,18 @@ test('each food restores its own value, caps at 100 and can still be shared when
     assert.equal(p.fullness,100)
     assert.equal(s.bag[item],0)
     assert.equal(p.fed,3)
-    assert.equal(s.xp,30)
+    assert.equal(s.xp,xp+30)
     rejected(s,()=>feed(s,item),null)
     assert.deepEqual(reload(s),s)
   }
 })
 
-test('all six companions spend only their own fullness and can recharge with food',()=>{
+test('all seven companions spend only their own fullness and can recharge with food',()=>{
   assert.equal(skillCost,20)
   assert.deepEqual(Object.keys(skills),Object.keys(animals))
   for(const [id,{title,help,icon}] of Object.entries(skills)){
     assert.ok(title&&help&&icon)
-    const s=newGame()
-    s.coins=animals[id].price
-    assert.ok(adopt(s,id))
+    const s=withCompanion(id),xp=s.xp
     const other=id==='dog'?'cat':'dog'
     assert.equal(canSkill(s,other),false)
     rejected(s,()=>useSkill(s,other))
@@ -279,7 +293,7 @@ test('all six companions spend only their own fullness and can recharge with foo
     }
     assert.equal(canSkill(s,id),false)
     rejected(s,()=>useSkill(s,id))
-    assert.equal(s.xp,0)
+    assert.equal(s.xp,xp)
     assert.ok(feed(s,'corn'))
     assert.equal(s.friends[id].fullness,15)
     rejected(s,()=>useSkill(s,id))
@@ -463,10 +477,8 @@ test('the shop stacks consumables, allows exact change and rejects unaffordable 
 test('the shop only sells toys, outfits and one type of canned food per companion', () => {
   assert.deepEqual(cans, Object.keys(animals).map(id => id + 'Can'))
   assert.deepEqual(Object.keys(cost).sort(), [...toys, ...gear, ...cans].sort())
-  for (const [id, pet] of Object.entries(animals)) {
-    const s = newGame(), can = id + 'Can'
-    s.coins = pet.price + cost[can]
-    assert.ok(adopt(s, id))
+  for (const id of Object.keys(animals)) {
+    const can = id + 'Can', s = withCompanion(id,cost[can])
     assert.ok(buy(s, can))
     assert.equal(s.coins, 0)
     if (id === 'dog') s.coins = animals.cat.price
@@ -791,7 +803,7 @@ test('adoption charges once and each pet remembers its name, food, clothing and 
   assert.ok(buy(s, 'scarf'))
   s.friends.dog.outfit = 'scarf'
   s.friends.dog.name = '黑豆'
-  for (const id of Object.keys(animals).filter(id => id !== 'dog')) {
+  for (const id of ['cat','bunny','fox','parrot','penguin']) {
     const {price, fav} = animals[id]
     s.coins = price - 1
     rejected(s, () => adopt(s, id))
@@ -900,11 +912,15 @@ test('feeding consumes one food and affection awards yarn when crossing a multip
   assert.equal(s.bag.yarn, 2)
 })
 
-test('the kitchen uses all six beach ingredients and one vegetable and fruit recipe', () => {
+test('the kitchen uses six beach finds, ten diving catches and one garden recipe', () => {
   assert.deepEqual(recipes, {
     salad: {berry: 1, carrot: 1}, soup: {clam: 1, corn: 1}, rice: {crab: 1, carrot: 1},
     cake: {moonShell: 1, berry: 1}, noodles: {razor: 1, corn: 1},
-    royal: {kingRazor: 1, carrot: 1, corn: 1}, bento: {octopus: 1, berry: 1, corn: 1}
+    royal: {kingRazor: 1, carrot: 1, corn: 1}, bento: {octopus: 1, berry: 1, corn: 1},
+    clownfishMeal:{clownfish:1,corn:1},blueTangMeal:{blueTang:1,carrot:1},pufferMeal:{puffer:1,corn:1},
+    butterflyfishMeal:{butterflyfish:1,carrot:1},squidMeal:{squid:1,corn:1},seahorseMeal:{seahorse:1,berry:1},
+    lobsterMeal:{lobster:1,corn:1},dungenessMeal:{dungeness:1,carrot:1},mantaMeal:{manta:1,berry:1},
+    kingCrabMeal:{kingCrab:1,corn:1}
   })
   assert.deepEqual(meals, Object.keys(recipes))
   assert.deepEqual(Object.keys(cookSeconds),meals)

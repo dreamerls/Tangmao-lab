@@ -5,6 +5,15 @@ import {makePanel, hud, fishing, skillSpeech} from '../src/views.js'
 import {places} from '../src/journey.js'
 import {lines} from '../src/sound.js'
 import {readQuestion} from '../src/math.js'
+import {redeemUnicorn,unicornCost,xpThresholds} from '../src/game.js'
+
+function invite(s,id){
+  if(id!=='unicorn')return adopt(s,id)
+  s.xp=xpThresholds[19]
+  s.mushroom.invitation=true
+  s.kingdom.relics=unicornCost
+  return redeemUnicorn(s)
+}
 
 function checkSpeech(line){
   const prompts=lines(line)
@@ -34,18 +43,26 @@ test('travel, growth, rewards and shopping have plain text prompts',()=>{
   for(const text of ['奖励领完啦，明天再来吧！','答对啦，继续加油！','答对啦！得到5个金币。','答对啦！得到一条小鱼。','答对啦！得到3个金币。'])checkSpeech(text)
 })
 
-test('the adoption page names each species, previews the pet and reads its price',()=>{
+test('the adoption page shows each species, reads coin prices and directs unicorn exchanges to the queen',()=>{
   const s=newGame(), list=makePanel(s,'friends').html
-  assert.equal(Object.keys(animals).length,6)
+  assert.deepEqual(Object.keys(animals),['dog','cat','bunny','fox','parrot','penguin','unicorn'])
   for(const [id,v] of Object.entries(animals)){
     assert.ok(list.includes('i-'+id),id+' portrait')
     assert.ok(list.includes(v.species),id+' species')
     assert.ok(Number.isFinite(v.heartY))
     if(id==='dog')continue
     const visit=makePanel(s,'adopt',id)
-    assert.ok(visit.html.includes('choose:'+id))
+
     assert.ok(visit.html.includes(names[v.fav]))
-    assert.ok(visit.read.includes(v.name)&&visit.read.includes(v.price+'个金币'))
+    if(id==='unicorn'){
+      assert.ok(!visit.html.includes('choose:unicorn'))
+      assert.ok(visit.html.includes('0 / '+unicornCost))
+      assert.ok(visit.html.includes('女王')&&visit.html.includes('精灵秘宝'))
+      assert.ok(!visit.html.includes('undefined'))
+    }else{
+      assert.ok(visit.html.includes('choose:'+id))
+      assert.ok(visit.read.includes(v.name)&&visit.read.includes(v.price+'个金币'))
+    }
     checkSpeech(visit.read)
   }
 })
@@ -76,7 +93,7 @@ test('changing a nickname does not require a remote voice service',()=>{
   const s=newGame()
   s.coins=1000
   for(const id in animals){
-    adopt(s,id)
+    assert.ok(invite(s,id))
     for(const nickname of [animals[id].name,'团团123']){
       s.friends[id].name=nickname
       checkSpeech('你好呀，'+nickname)
@@ -160,15 +177,16 @@ test('indoor cooking, storage and clothes have the correct actions and Mandarin 
   for(const clip of ['欢迎回家！点一点伙伴，和它一起玩吧！','这次没挖到，没关系！','找一找，哪个沙坑在冒小泡泡？点它，挖五到八下吧！','三个沙坑都挖完啦！送你一枚贝壳！'])checkSpeech(clip)
 })
 
-test('the sixth adopted friend can be called back by name',()=>{
+test('both visiting companions can be called back by name',()=>{
   const s=newGame()
   s.coins=1000
-  for(const id of Object.keys(animals))adopt(s,id)
+  for(const id of Object.keys(animals))assert.ok(invite(s,id))
   const {read,html}=makePanel(s,'friends')
   checkSpeech(read)
-  assert.equal(html.match(/叫回家<\/span>/g)?.length,1)
+  assert.equal(html.match(/叫回家<\/span>/g)?.length,2)
   assert.ok(html.includes('choose:parrot'))
-  assert.ok(html.includes('叫啾啾回家'))
+  assert.ok(html.includes('choose:penguin'))
+  assert.ok(html.includes('叫啾啾或团团回家'))
 })
 
 test('care tabs show mood and fullness while play starts directly on the pet',()=>{
@@ -201,7 +219,7 @@ test('the vendor offers labelled, species-specific cans and shared toys and clot
     assert.ok(!list.html.includes('data-act="buy:'))
     assert.ok(list.html.includes('i-'+id+'"'))
     assert.ok(buy(s,k))
-    assert.ok(adopt(s,id))
+    assert.ok(invite(s,id))
     const menu=makePanel(s,'pets','food').html
     assert.ok(menu.includes('feed:'+k))
     for(const alt of cans)if(alt!==k){

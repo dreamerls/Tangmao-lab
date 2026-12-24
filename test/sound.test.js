@@ -341,3 +341,18 @@ test('the soft reminder chime is registered and emits notes when unlocked',async
   play('not-a-sound')
   assert.equal(ctx.osc.length,unknown,'unknown sound names stay silent')
 })
+
+test('diving words use only a local English voice, even when remote voices appear first',async t=>{
+  const {synth}=audioHarness(t)
+  const local={lang:'en-US',localService:true}
+  synth.voices=[{lang:'en-GB',localService:false},{lang:'zh-CN',localService:true}]
+  const {say,hush}=await import('../src/sound.js?diving-words')
+  await say('clownfish')
+  assert.equal(synth.calls.length,0)
+  synth.voices.push(local)
+  synth.dispatchEvent(new Event('voiceschanged'))
+  assert.equal(synth.calls.length,1)
+  assert.equal(synth.calls[0].voice,local)
+  assert.equal(synth.calls[0].text,'clownfish')
+  hush()
+})

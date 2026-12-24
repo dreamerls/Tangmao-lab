@@ -10,7 +10,7 @@ let narration, stopWaiting
 export const SPEECH_CANCEL_COOLDOWN_MS = 120
 export const SPEECH_VOICE_WAIT_MS = 3000
 let lastCancelAt = 0
-let speechToken = 0
+let speechToken = 0, listening = false
 let nextStep = 0, step = 0, lastTap = -1
 
 const hidden = () => !!globalThis.document?.hidden
@@ -44,7 +44,7 @@ function mix() {
   if (!context) return
   const enabled = sound && !hidden()
   fade(effectsBus, enabled ? (narration ? .46 : .73) : 0)
-  fade(musicBus, enabled && music ? (narration ? .18 : .52) : 0)
+  fade(musicBus, enabled && music && !listening ? (narration ? .18 : .52) : 0)
   if (enabled && music) {
     if(!trackBus){
       const initial=musicScene==='intro'&&!musicTimer&&step===0
@@ -207,6 +207,32 @@ function schedule() {
   }
 }
 
+export function listenForChimes(enabled){
+  listening=enabled
+  mix()
+}
+export function windChime(frequency,duration=1){
+  if(!sound||!unlocked||hidden()||!Number.isFinite(frequency)||frequency<80||frequency>2400)return
+  if(!context||context.state!=='running')unlockAudio()
+  if(!context||context.state==='closed')return
+  const t=context.currentTime+.004
+  const length=Number.isFinite(duration)?Math.min(2,Math.max(.28,duration)):1
+  note(effectsBus,t,frequency,length,.176,'sine',.013)
+  note(effectsBus,t,frequency*2.008,length*.57,.049,'sine',.008)
+  note(effectsBus,t,frequency*3.974,length*.33,.015,'sine',.004)
+}
+
+// A short grace period covers the speech engine's cancel cooldown.
+export function afterSpeech(fn){
+  let timer
+  const check=()=>{
+    if(narration||stopWaiting)timer=setTimeout(check,80)
+    else fn()
+  }
+  timer=setTimeout(check,SPEECH_CANCEL_COOLDOWN_MS+10)
+  return ()=>clearTimeout(timer)
+}
+
 export function play(name) {
   if (!sound || hidden() || !unlocked) return
   if (!context || context.state !== 'running') unlockAudio()
@@ -311,7 +337,11 @@ export function lines(text){
   return typeof text==='string'&&text.trim()?[text.trim()]:[]
 }
 
-function localVoice(synth){
+function localVoice(synth,phrase){
+  if(/^[a-z]+(?:[ -][a-z]+)*$/i.test(phrase)){
+    const english=synth.getVoices().find(v=>v.localService===true&&/^en([-_]|$)/i.test(v.lang))
+    return english
+  }
   const voices=synth.getVoices().filter(v=>
     v.localService===true&&/^(zh|cmn)([-_]|$)/i.test(v.lang))
   return voices.find(v=>/^(zh|cmn)[-_](cn|hans)([-_]|$)/i.test(v.lang))||voices[0]
@@ -353,7 +383,7 @@ export async function say(text){
     if(!synth?.getVoices||!Utterance)return
     function attempt(){
       if(token!==speechToken||!sound||hidden())return false
-      const voice=localVoice(synth)
+      const voice=localVoice(synth,phrase)
       if(!voice)return false
       stopWaiting?.()
       const utterance=new Utterance(phrase)

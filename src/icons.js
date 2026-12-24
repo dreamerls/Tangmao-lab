@@ -1,6 +1,7 @@
 import {avatarIcon} from './avatar.js'
 /* Little keepsakes for the island. All artwork is drawn in a 100-unit square.
  * A fresh gradient namespace keeps duplicates independent in inline SVGs. */
+import {diveArtwork} from './diveIcons.js'
 const colors = {
   chestnut: ['a95638','803c29','56271f'],
   skin: ['ffcf9c','ffdfaf','ffb47e'], straw: ['fff491','ffd364','ed963a'],
@@ -10,6 +11,7 @@ const colors = {
   wood: ['ecac64','c8773e','9a4e34'], earth: ['d89e60','b67840','965035'],
   shell: ['fffdf6','fff4ca','ffd994'], milk: ['ffffff','fff9ec','f1d6ad'],
   salt: ['ffffff','f1faff','c4dce1'], sky: ['94effa','49c2eb','368cd6'],
+  pearl: ['ffffff','fcf9ff','dcd5ff'], opal: ['ff97d6','b292ff','52e4ff'],
   lagoon: ['a7ffea','53ddca','20b9b9'], sea: ['6ee7ec','35c3d4','1990b0'],
   jade: ['74f0b8','20c598','0c9883'], lime: ['d6f76c','8edc42','4dbb4c'],
   budgie: ['acffc9','50dfad','17b28c'], lemon: ['fffda6','ffed66','ffca39'],
@@ -135,6 +137,20 @@ const heart = p('M46 89 C32 79 5 59 5 35 C5 9 35 3 50 23 C65 3 95 9 95 35 C95 59
   p('M25 66 Q52 80 86 40 Q80 61 50 84Z','e62a4c')+
   gleam('M16 37 Q15 25 26 23',7)+shine(36,25,3.6,3.5)
 const artwork = {
+  ...diveArtwork,
+  goggles:line('M82 71L88 18','185375',13)+line('M82 71L88 18','22cdc0',7)+
+    r(80,7,16,23,6,'honey','aa552c',3)+p('M5 51Q5 34 23 34H69Q86 34 86 51V62C86 83 61 90 51 72Q46 62 40 72C27 91 5 81 5 63Z','sky','12466a',9)+
+    line('M6 57V50Q6 35 23 35H68Q84 35 85 51V58','26ddc8',5)+gleam('M16 58L27 45M25 62L38 46M59 60L70 47',5)+
+    dot(46,80,12,'164764')+dot(46,80,8,'honey'),
+  oxygen:r(42,8,16,24,4,'sky','12406a',4)+r(34,6,32,10,5,'amber','933f2a',3)+r(28,21,44,73,18,'honey','a75422',4)+
+    r(25,34,50,9,4,'lagoon','145576',3)+r(25,73,50,9,4,'lagoon','145576',3)+
+    dot(50,58,12,'fff5cf')+line('M50 52V64M44 58H56','129695',5)+gleam('M37 30L41 27',4)+
+    line('M61 15Q89 15 83 49','1b5b74',5)+dot(82,54,9,'185375')+dot(82,54,5,'sky'),
+  diveGuide:e(50,90,34,22,'lagoon','155071',4)+e(50,47,43,42,'amber','963f26',4)+e(50,54,37,31,'skin','ffbe35',4)+
+    line('M84 62L91 16','175074',6)+r(85,5,12,18,4,'honey','a85231',3)+line('M32 51H67','164764',8)+
+    [33,67].map(x=>e(x,50,16,14,'ffdfa0','124469',6)+e(x,50,16,14,'-','26dac4',3)+e(x,51,4,6,'352435')+dot(x-1,48,1.7,'ffffff')+gleam('M'+(x-11)+' 50l5 -6',3)).join('')+
+    e(50,72,6,5,'782940')+e(44,66,8,4,'683523')+e(56,66,8,4,'683523')+e(50,62,6,4,'ff875f')+
+    dot(50,21,10,'fff6de')+dot(50,21,7,'lagoon')+gleam('M24 26L30 20',5),
   pets: puppy(), dog: puppy(), garden: garden(), math: chest(), map: chart(), shop: shopping(),
   paw: paw('brown'), star: star(50,50,1)+gleam('M41 34L48 20',5), heart, coin: medallion(),
   sound: speaker+waves, speak: speaker+waves,
@@ -289,6 +305,56 @@ function petEyes(y,nose) {
       p('M44 55C44 51 56 51 56 55Q55 60 50 61Q45 60 44 55Z',nose)+e(48,55,2,1,'ffbfaa'))
 }
 Object.assign(artwork,{
+  unicorn: both(
+    p('M15 46C8 35 7 15 13 13Q22 11 36 31Z','pearl','755591',3.7)+
+    p('M18 39Q13 30 16 20Q24 25 28 34Z','blush'))+
+    p('M50 23C76 23 89 40 89 62Q89 92 50 92Q11 92 11 62C11 40 24 23 50 23Z','pearl','755591',3.8)+
+    both(e(23,71,6,3.3,'ff95b1')+
+      e(33,59,7.5,9.2,'302039')+e(33,64,4.4,2.6,'9363cd')+
+      dot(31,56,3.1,'ffffff')+dot(36,62,1.5,'fff6ed'))+
+    e(50,80,19,13,'ffe1e9','df91ae',2.5)+
+    both(rot(-19,e(42,77,1.9,2.8,'a35b78'),42,77))+
+    line('M44 84Q50 89 56 84','85405e',2.7)+
+    p('M50 20C22 18 11 34 12 51Q28 48 43 35Q52 46 85 47Q82 20 50 20Z','grape','755591',3.1)+
+    p('M49 21Q26 18 18 37Q15 44 17 48Q36 40 49 21Z','blush')+
+    p('M48 23Q29 27 24 45Q40 44 48 23Z','apricot')+
+    p('M50 25Q37 27 31 45Q47 44 50 25Z','sunshine')+
+    p('M50 22Q56 41 43 48Q39 33 50 22Z','lagoon')+
+    p('M50 21Q67 21 76 47Q56 47 50 21Z','sky')+
+    star(21,38,.205,'gold','c87735',6)+
+    p('M47 6Q50 0 53 6L61 29Q51 35 39 29Z','gold','c47628',3)+
+    line('M43 21Q51 22 56 17M46 13L54 11','da8129',2.2)+
+    gleam('M46 25L50 24',2.5)+spark(67,12,.16,'ffbf2a'),
+  queen: p('M50 16C21 16 13 37 17 62Q20 74 9 82Q15 94 36 90H64Q85 94 91 82Q80 74 83 62C87 37 79 16 50 16Z','straw','ad5f33',3.5)+
+    both(p('M24 57Q12 47 4 46Q4 66 23 69Z','skin','a75943',3)+
+      line('M11 54L20 61','eb8d6d',2.8)+dot(18,67,4.3,'jade','b66f24',2.3))+
+    p('M28 92Q31 76 50 76Q69 76 72 92Q50 99 28 92Z','jade','216966',3)+
+    both(p('M50 92Q30 89 31 78L43 77Z','milk','d8922b',2.2))+
+    p('M22 50Q23 24 50 24Q77 24 78 50C82 70 68 82 50 82C32 82 18 70 22 50Z','skin','aa5840',3.2)+
+    both(line('M29 55Q35 51 40 55','a56134',2.7)+
+      e(36,62,5.2,6.8,'253339')+dot(34.5,60,2.1,'ffffff')+e(28,70,5,3,'ff9188'))+
+    line('M45 71Q50 76 55 71','9e473e',2.8)+
+    p('M50 31Q46 47 20 55Q15 20 50 18Q85 20 80 55Q57 52 50 31Z','straw','b96932',3)+
+    both(gleam('M24 43Q25 37 31 34',3.5))+
+    p('M27 34L23 14L38 21L50 5L62 21L77 14L73 34Q50 28 27 34Z','gold','ba6e1c',3.3)+
+    both(dot(23,14,4.5,'gold','ba6e1c',2.3)+dot(34,27,2.7,'fffbd6'))+
+    p('M50 15L58 25L50 36L42 25Z','jade','a55e25',2.4)+shine(48,23,2.8,1.6)+
+    dot(50,87,5,'jade','f9bc3c',2.6)+
+    line('M83 72L76 94','985028',6.1)+line('M83 72L76 94','ffcf3d',3.3)+
+    star(84,68,.275,'gold','af5b23',8)+spark(84,67,.114,'ffffff')+spark(10,26,.15,'ffc330'),
+  relic: both(
+    p('M44 50Q22 47 7 30Q1 33 7 47L12 53Q5 65 21 69Q20 79 40 79Z','gold','b05e29',3.6)+
+    line('M12 53Q18 60 29 61M20 69L32 70','d77e23',3)+gleam('M10 39Q14 46 20 48',3.5))+
+    p('M50 5L73 33L71 58L50 82L29 58L27 33Z','opal','70499f',4)+
+    p('M50 7L43 34L29 33Z','ffc4e6')+p('M29 33L43 34L40 58L30 57Z','lagoon')+
+    p('M50 7L71 33L57 34Z','blush')+p('M57 34L71 33L70 57L60 58Z','sky')+
+    p('M30 57L40 58L50 80Z','60a6ee')+p('M70 57L60 58L50 80Z','9670ea')+
+    line('M29 33L43 34H57L71 33M43 34L50 8L57 34M40 57L43 34M60 57L57 34','ffeaff',2.1)+
+    spark(47,41,.258,'ffffff')+spark(58,49,.113,'fffbdc')+
+    p('M23 59Q38 58 50 71Q62 58 77 59Q76 78 50 90Q24 78 23 59Z','gold','aa5925',3.5)+
+    both(gleam('M30 65L38 70',3.5))+
+    dot(50,79,12,'honey','b15a1f',3)+dot(50,79,8,'opal','ffffb9',2.7)+shine(48,76,3,2)+
+    spark(80,17,.213,'ffba2f')+spark(21,14,.156,'c78eff'),
   cat: both(p('M10 51Q5 15 15 8Q25 5 44 27Z','apricot','ad552f',4)+
     p('M16 39Q12 25 18 17Q27 20 33 31Z','ff8271'))+
     p('M50 21 C76 21 94 38 94 61 Q94 91 50 91Q6 91 6 61C6 38 24 21 50 21Z','apricot','a94d27',4)+
@@ -492,7 +558,7 @@ Object.assign(artwork,{
 })
 
 // The same face on the label and in the shelf row helps early readers.
-for(const [id,color] of Object.entries({dog:'sunshine',cat:'orange',bunny:'blush',fox:'red',parrot:'jade',penguin:'sky'})){
+for(const [id,color] of Object.entries({dog:'sunshine',cat:'orange',bunny:'blush',fox:'red',parrot:'jade',penguin:'sky',unicorn:'opal'})){
   artwork[id+'Can']=rot(-6,
     e(50,77,39,16,'steel','426483',4)+
     p('M11 23H89V76C88 92 12 92 11 76Z',color,'805c51',3.5)+
