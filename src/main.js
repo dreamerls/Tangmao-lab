@@ -51,7 +51,7 @@ import {clockText} from './clock.js'
 import './clock.css'
 import {saveFile,readProgressFile,replaceProgress,starPayment} from './progress.js'
 import {createPlayClock} from './playClock.js'
-import {starTasksView, starTaskLockView, starBankView, normalizeStarBankSection, exchangeChoices} from './starBankView.js'
+import {starTasksView, starTaskLockView, starBankView, normalizeStarBankSection, exchangeChoices, STAR_BANK_WELCOME, taskSpeech, achievementSpeech} from './starBankView.js'
 import {createStarBankSettings} from './starBankSettings.js'
 import {ensureDay, completeTask, confirmAchievement, listAchievements} from './starBank.js'
 import {askParentPin} from './parentPin.js'
@@ -544,6 +544,7 @@ function show(pageName='',section='',speak=true){
   gestures.cancel()
   closeToys()
   const current=page
+  const currentSub=sub
   if(diving){diving.dispose();diving=null}
   if(current==='far'){
     kingdomVisit?.dispose()
@@ -632,8 +633,8 @@ function show(pageName='',section='',speak=true){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='home'
     action.innerHTML=bankView()
-    read='欢迎来到星光时间银行！摸一摸星羽，或看看任务摆台、成就书和星光流水吧。'
-    // 星光时间银行相关页面一律不自动朗读（保留 read 文本，供无障碍 / 测试使用）。
+    read=STAR_BANK_WELCOME
+    if(speak&&current!=='bank')say(read)
     return
   }
   if(['starTasks','taskLock','starBank'].includes(page)){
@@ -644,6 +645,21 @@ function show(pageName='',section='',speak=true){
     action.innerHTML=''
     game.dataset.mode='dialog'
     read=detail.read
+    // 只有欢迎语、今日任务通用介绍、星光成就通用介绍自动播放；具体任务与成就只由喇叭手动触发。
+    if(page==='starTasks'){
+      if(speak&&detail.autoRead)say(detail.autoRead)
+    }else if(page==='starBank'){
+      const section=normalizeStarBankSection(sub)
+      const previous=current==='starBank'?normalizeStarBankSection(currentSub):''
+      if(section==='tasks'){
+        if(speak&&(current!=='starBank'||previous!=='tasks')&&detail.autoRead)say(detail.autoRead)
+      }else if(section.startsWith('ach-')){
+        if(speak&&!(current==='starBank'&&previous.startsWith('ach-'))&&detail.autoRead)say(detail.autoRead)
+      }else if(speak){
+        // 兑换时间 / 星光流水保持静默，并停掉从上一页签带过来的朗读。
+        hush()
+      }
+    }
     return
   }
   if(page==='library'){
@@ -1188,7 +1204,7 @@ function run(value,confirmed=false){
       askFirst(askBox,['back','要取消这个任务吗？','取消后会回到今天的任务列表，任务下次还可以重新开始。','取消任务'],()=>run('taskCancel',true),{speak:false})
       return
     }
-    if(act!=='taskFinish')return
+    if(act!=='taskFinish'&&act!=='taskSpeak')return
   }
   const before=page
   updateLight()
@@ -1292,6 +1308,20 @@ function run(value,confirmed=false){
       }else{
         show('starBank',normalizeStarBankSection(k))
       }
+      break
+    }
+    case 'taskSpeak':{
+      const task=taskInToday(k)
+      if(!task)break
+      if(!s.sound){s.sound=true;configureAudio(s);commit()}
+      say(taskSpeech(task))
+      break
+    }
+    case 'achSpeak':{
+      const achievement=listAchievements(s.starBank,'all').find(item=>item.id===k)
+      if(!achievement)break
+      if(!s.sound){s.sound=true;configureAudio(s);commit()}
+      say(achievementSpeech(achievement,today()))
       break
     }
     case 'starAchieve':

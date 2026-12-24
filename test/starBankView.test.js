@@ -8,6 +8,8 @@ import {
 import {nameOf} from '../src/profile.js'
 import {
   STAR_BANK_SECTIONS, STAR_BANK_TABS, normalizeStarBankSection,
+  STAR_BANK_WELCOME, STAR_TASKS_INTRO, STAR_ACHIEVEMENTS_INTRO,
+  taskSpeech, achievementSpeech,
   starTaskList, starTasksView, starTaskLockView, starBankView, exchangeChoices
 } from '../src/starBankView.js'
 
@@ -238,7 +240,7 @@ test('task and achievement text is HTML-escaped in both content and aria-label',
 // 任务执行锁定页
 // ---------------------------------------------------------------------------
 
-test('task lock view cheers by nameOf(s), shows task info, and only offers taskCancel / taskFinish', () => {
+test('task lock view cheers by nameOf(s), shows task info, and offers taskCancel / taskFinish / manual task speaker', () => {
   const sb = fresh()
   const s = player(sb, '小星')
   const task = sb.daily.tasks[1]
@@ -259,11 +261,18 @@ test('task lock view cheers by nameOf(s), shows task info, and only offers taskC
   assert.match(finish, /class="[^"]*big[^"]*gold/)
   assert.equal(ariaLabelOf(finish), '已经做完：' + task.name + '，请家长确认')
 
-  // 只有两个动作：没有关闭/退出，没有去完成，没有倒计时圆环。
-  assert.equal((view.html.match(/data-act="/g) || []).length, 2)
+  // 手动朗读喇叭：不是自动播报；与取消/完成并列为第三个动作，仍无关闭/退出/去完成。
+  const speak = buttonTag(view.html, 'taskSpeak:' + task.id)
+  assert.ok(speak, 'taskSpeak missing')
+  assert.ok(speak.includes('i-speak') && speak.includes('sb-speak'), 'lock speaker icon/class')
+  assert.equal(ariaLabelOf(speak), '朗读任务：' + task.name)
+  assert.ok(!isDisabled(speak))
+  assert.ok(view.html.includes('class="sb-lock-kicker-row"'))
+  assert.equal(view.autoRead, '', '任务执行页不自动朗读')
+  assert.equal((view.html.match(/data-act="/g) || []).length, 3)
   for (const forbidden of [
     'data-act="exit"', 'data-act="close"', 'data-act="taskStart:', 'data-act="say"',
-    '读给我听', 'i-speak', '再听一遍',
+    '读给我听', '再听一遍',
     'play-clock', 'playClock', 'data-clock', '倒计时', 'i-clock', 'progress'
   ]) {
     assert.ok(!view.html.includes(forbidden), 'lock page should not include ' + forbidden)
@@ -280,10 +289,12 @@ test('task lock view cheers by nameOf(s), shows task info, and only offers taskC
     assert.ok(fallback.html.includes('data-lock-missing="true"'), 'stale id should mark missing')
     assert.ok(buttonTag(fallback.html, 'taskCancel'))
     assert.ok(!fallback.html.includes('data-act="taskFinish:'))
+    assert.ok(!fallback.html.includes('data-act="taskSpeak:'))
     assert.ok(!fallback.html.includes('data-act="exit"'))
     assert.ok(!fallback.html.includes('data-act="close"'))
     assert.ok(fallback.html.includes('加油呀！' + nameOf(s)))
     assert.equal((fallback.html.match(/data-act="/g) || []).length, 1)
+    assert.equal(fallback.autoRead, '')
     checkRead(fallback.read)
   }
 
@@ -1116,7 +1127,7 @@ test('views stay accessible, emoji-free and self-contained; CSS keeps 44px targe
   // 关键触控控件 >= 44px。
   const rules = [
     ['.sb-btn{', 44], ['.sb-bank-tabs .sb-tab{', 44], ['.sb-filter{', 44],
-    ['.sb-ach-confirm{', 44], ['.sb-link{', 44], ['.sb-redeem{', 44]
+    ['.sb-ach-confirm{', 44], ['.sb-link{', 44], ['.sb-redeem{', 44], ['.sb-speak{', 44]
   ]
   for (const [selector, min] of rules) {
     const start = css.indexOf(selector)
@@ -1134,7 +1145,7 @@ test('views stay accessible, emoji-free and self-contained; CSS keeps 44px targe
   }
 })
 
-test('star bank views no longer offer read-aloud; read text stays for accessibility and tests', () => {
+test('star bank views keep detailed read text and no generic read-all; speakers are per item only', () => {
   const sb = fresh()
   const s = player(sb)
   const views = [
@@ -1145,10 +1156,9 @@ test('star bank views no longer offer read-aloud; read text stays for accessibil
   for (const [name, view] of views) {
     assert.ok(!view.html.includes('data-act="say"'), name + ' 不应再有 say 动作')
     assert.ok(!view.html.includes('读给我听'), name + ' 不应再有「读给我听」')
-    assert.ok(!view.html.includes('i-speak'), name + ' 不应再有喇叭图标')
     assert.ok(!/\blisten\b/.test(view.html), name + ' 不应再渲染 listen 工具按钮')
     assert.ok(!view.html.includes('再听一遍'), name + ' 不应再有「再听一遍」')
-    checkRead(view.read) // read 仍返回纯文本，只是不再有朗读入口
+    checkRead(view.read) // 完整无障碍文本保留；自动朗读由 autoRead 与 main.js 控制。
   }
 
   // 头部工具：任务弹窗只剩关闭按钮；银行面板只剩余额胶囊 + 关闭按钮。
@@ -1164,11 +1174,125 @@ test('star bank views no longer offer read-aloud; read text stays for accessibil
   assert.ok(bankTools[1].includes('data-act="exit"') && bankTools[1].includes('sb-balance'))
   assert.ok(!bankTools[1].includes('data-act="say"'))
 
-  // 源码层面也确认三个星视图函数里不再拼「读给我听」/ say 按钮。
+  // 源码层面：没有通用「读给我听」/ say 按钮；具体条目使用自己的喇叭。
   const source = readFileSync(new URL('../src/starBankView.js', import.meta.url), 'utf8')
   assert.ok(!source.includes('读给我听'))
   assert.ok(!/ib\(\s*'say'/.test(source))
-  assert.ok(!source.includes("'speak'"))
+  assert.ok(source.includes("i('speak')"))
+})
+
+test('star bank voice copy and per-item speech use actual content without leaking HTML or undefined', () => {
+  assert.equal(STAR_BANK_WELCOME, '欢迎来到星光时间银行！摸一摸星羽，或看看今日任务、星光成就和星光流水吧。赚取星光可以兑换游玩时间哦。')
+  assert.equal(STAR_TASKS_INTRO, '今天的小任务都在这里啦，完成以后请家长确认，就能攒下星光哦！')
+  assert.equal(STAR_ACHIEVEMENTS_INTRO, '每一份小坚持都会发光，完成成就后请家长确认，就能领到星光奖励啦！')
+  for (const copy of [STAR_BANK_WELCOME, STAR_TASKS_INTRO, STAR_ACHIEVEMENTS_INTRO]) {
+    checkRead(copy)
+    assert.ok(!copy.includes('餐桌小帮手') && !copy.includes('坚持一周'), '固定引导不含具体任务/成就信息')
+  }
+
+  // 单条任务：实际名称、描述、奖励与状态；不自动进入固定引导。
+  const sb = fresh()
+  const s = player(sb)
+  const task = sb.daily.tasks[0]
+  assert.equal(taskSpeech(task), task.name + '。' + task.desc + '完成可得 ' + task.reward + ' 颗星光，做完以后，请家长输入口令确认。')
+  assert.equal(completeTask(sb, task.id, {date: D1, now: at(D1, 9, 5)}).ok, true)
+  assert.equal(taskSpeech(sb.daily.tasks[0]), task.name + '。' + task.desc + '这个任务已经做完啦，可以得到 ' + task.reward + ' 颗星光。')
+  assert.equal(
+    taskSpeech({name: '认真<b>练琴</b> & 说说感受', desc: '给家人听 & 说说感受', reward: 7, done: false}),
+    '认真<b>练琴</b> & 说说感受。给家人听 & 说说感受。完成可得 7 颗星光，做完以后，请家长输入口令确认。'
+  )
+  assert.equal(
+    taskSpeech({name: ' ', desc: '', reward: 0, done: false}),
+    '未命名任务。完成这个小任务，就能得到星光啦。完成可得 0 颗星光，做完以后，请家长输入口令确认。'
+  )
+  for (const text of [STAR_BANK_WELCOME, STAR_TASKS_INTRO, STAR_ACHIEVEMENTS_INTRO, taskSpeech(task)]) {
+    assert.doesNotMatch(text, /undefined|null|NaN|<[^>]*>/)
+  }
+
+  // 单条成就：实际名称、描述、类型进度、奖励与状态。
+  const base = {name: '小小故事家', desc: '为岛上的小伙伴编一个故事', type: 'single', target: 1, reward: 10, repeatable: false, enabled: true, completed: false, progress: 0, completedCount: 0, lastConfirmDate: ''}
+  assert.equal(achievementSpeech(base, D1), '小小故事家。为岛上的小伙伴编一个故事。达成奖励 10 颗星光。现在还没有完成。')
+  assert.equal(achievementSpeech({...base, type: 'progress', name: '耐心小画家', desc: '完成 5 次画作。', target: 5, progress: 2, reward: 5}, D1),
+    '耐心小画家。完成 5 次画作。进度 2 / 5。达成奖励 5 颗星光。现在还没有完成。')
+  assert.equal(achievementSpeech({...base, type: 'streak', name: '坚持一周', desc: '连续 7 天完成每天的 3 个任务，每天请家长确认一次。', target: 7, progress: 2, reward: 10, repeatable: true, lastConfirmDate: D1}, D1),
+    '坚持一周。连续 7 天完成每天的 3 个任务，每天请家长确认一次。连续 2 / 7 天。达成奖励 10 颗星光。今天已经确认过啦。')
+  assert.equal(achievementSpeech({...base, name: '完成的单次', completed: true, completedCount: 1}, D1),
+    '完成的单次。为岛上的小伙伴编一个故事。达成奖励 10 颗星光。这个成就已经完成啦。')
+  assert.equal(achievementSpeech({...base, type: 'streak', name: '完成连续', desc: '每天坚持', target: 1, progress: 1, reward: 5, repeatable: false, completed: true, lastConfirmDate: D1}, D1),
+    '完成连续。每天坚持。连续 1 / 1 天。达成奖励 5 颗星光。这个成就已经完成啦。')
+  assert.equal(achievementSpeech({...base, type: 'streak', name: '坚持三天', desc: '连续 3 天完成每天的 3 个任务，每天请家长确认一次。', target: 3, progress: 0, reward: 5, repeatable: true, completed: true, completedCount: 2}, D1),
+    '坚持三天。连续 3 天完成每天的 3 个任务，每天请家长确认一次。新一轮 0 / 3 天。达成奖励 5 颗星光。已经完成过 2 次，可以再来一轮。')
+  assert.equal(achievementSpeech({...base, name: '旧成就', desc: '旧的说明', enabled: false}, D1),
+    '旧成就。旧的说明。这个成就已经停用啦。')
+  assert.equal(achievementSpeech({...base, name: ' ', desc: ''}, D1),
+    '未命名成就。完成这个成就，就能得到星光奖励。达成奖励 10 颗星光。现在还没有完成。')
+  assert.equal(achievementSpeech({...base, name: '含<b>标签</b>', desc: '说明 & "引号"'}, D1),
+    '含<b>标签</b>。说明 & "引号"。达成奖励 10 颗星光。现在还没有完成。')
+  for (const text of [achievementSpeech(base, D1), achievementSpeech({...base, type: 'progress'}, D1)]) {
+    assert.doesNotMatch(text, /undefined|null|NaN/)
+  }
+
+  // 真实默认成就也能读（坚持一周 0/7 天）。
+  const real = listAchievements(sb, 'all')[0]
+  assert.match(achievementSpeech(real, D1), /^坚持一周。.+连续 0 \/ 7 天。达成奖励 10 颗星光。/)
+})
+
+test('every task and achievement has a 44px manual speaker; autoRead only covers the two intros', () => {
+  const sb = fresh()
+  const s = player(sb)
+
+  // 主岛任务弹窗与银行任务页共用卡片：每条任务都有手动喇叭。
+  for (const [name, view] of [['starTasks', starTasksView(s)], ['bank-tasks', starBankView(s, 'tasks', null, D1)]]) {
+    assert.equal(view.autoRead, STAR_TASKS_INTRO, name + ' autoRead')
+    assert.ok(!view.autoRead.includes(sb.daily.tasks[0].name), '自动引导不逐条念任务')
+    for (const task of sb.daily.tasks) {
+      const button = buttonTag(view.html, 'taskSpeak:' + task.id)
+      assert.ok(button, name + ' missing task speaker for ' + task.id)
+      assert.ok(button.includes('i-speak'), 'speaker icon')
+      assert.ok(button.includes('sb-speak') && button.includes('circle'), 'round speaker class')
+      assert.equal(ariaLabelOf(button), '朗读任务：' + task.name)
+      assert.ok(!isDisabled(button), 'speaker remains usable after task is done')
+    }
+    assert.equal((view.html.match(/data-act="taskSpeak:/g) || []).length, 3)
+    assert.ok(!view.html.includes('data-act="say"'))
+  }
+
+  // 每条成就（含已完成/停用）都有手动喇叭，位于确认按钮的 .sb-ach-actions 内。
+  const ach = starBankView(s, 'ach-all', null, D1)
+  assert.equal(ach.autoRead, STAR_ACHIEVEMENTS_INTRO)
+  for (const a of listAchievements(sb, 'all')) {
+    const card = cardOf(ach.html, a.id)
+    const button = buttonTag(card, 'achSpeak:' + a.id)
+    assert.ok(button, 'missing achievement speaker for ' + a.id)
+    assert.ok(button.includes('i-speak') && button.includes('sb-speak') && button.includes('circle'))
+    assert.equal(ariaLabelOf(button), '朗读成就：' + a.name)
+    assert.ok(!isDisabled(button))
+    assert.ok(card.includes('class="sb-ach-actions"'), 'speaker shares the confirm action row')
+    assert.ok(card.indexOf('class="sb-ach-confirm') < card.indexOf('achSpeak:' + a.id), 'speaker comes after confirm')
+  }
+  assert.equal((ach.html.match(/data-act="achSpeak:/g) || []).length, 4)
+  // 筛选只改当前列表，仍在成就页；autoRead 仍是同一句，由 main.js 只在进入成就时播放。
+  for (const section of ['ach-all', 'ach-todo', 'ach-done']) {
+    assert.equal(starBankView(s, section, null, D1).autoRead, STAR_ACHIEVEMENTS_INTRO, section + ' autoRead')
+  }
+  // 锁定页也有同一任务的手动喇叭，但不自动读。
+  const lock = starTaskLockView(s, sb.daily.tasks[0].id)
+  assert.equal(lock.autoRead, '')
+  assert.ok(buttonTag(lock.html, 'taskSpeak:' + sb.daily.tasks[0].id).includes('i-speak'))
+  // 兑换 / 流水保持静默；空任务/空成就/无星光存档不自动播报任何文案。
+  for (const section of ['exchange', 'ledger']) {
+    assert.equal(starBankView(s, section, redeemState(), D1).autoRead, '')
+  }
+  const old = {profile: {name: '小星'}}
+  assert.equal(starTasksView(old).autoRead, '')
+  assert.equal(starBankView(old, 'tasks', null, D1).autoRead, '')
+  assert.equal(starBankView(old, 'ach-all', null, D1).autoRead, '')
+  const emptyAch = fresh()
+  assert.equal(saveAchievements(emptyAch, []).ok, true)
+  const emptyAchView = starBankView(player(emptyAch), 'ach-all', null, D1)
+  assert.equal(emptyAchView.autoRead, '')
+  assert.ok(!emptyAchView.html.includes('achSpeak:'))
+  assert.equal(starTaskLockView(s, 'missing_task').autoRead, '')
 })
 
 test('clock shortcut and bank prioritize redemption restrictions over low balance',()=>{
