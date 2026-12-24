@@ -128,7 +128,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
           '<button type="button" class="family-temp-cancel">取消</button>'+
         '</div>'+
       '</div>'+
-      '<div class="family-temp-foot"><span class="family-temp-cutoff-summary" hidden></span><span class="family-temp-budget" hidden></span><span class="family-temp-total" hidden></span>'+
+      '<div class="family-temp-foot"><span class="family-temp-total" hidden></span>'+
         '<span class="family-temp-msg" role="status" aria-live="polite"></span></div>'+
     '</div>'+
     '<form novalidate autocomplete="off"></form>'+
@@ -157,8 +157,6 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
   const tempCutoffText=admin.querySelector('.family-temp-cutoff-text')
   const tempConfirm=admin.querySelector('.family-temp-confirm')
   const tempCancel=admin.querySelector('.family-temp-cancel')
-  const tempCutoffSummary=admin.querySelector('.family-temp-cutoff-summary')
-  const tempBudget=admin.querySelector('.family-temp-budget')
   const tempTotal=admin.querySelector('.family-temp-total')
   const tempMsg=admin.querySelector('.family-temp-msg')
   const clearError=clearDialog.querySelector('.clear-error')
@@ -216,27 +214,17 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
       tempMsg.classList.remove('warn')
     }
     if(nextDay)tempDay=nextDay
-    tempTotal.hidden=!(total>0)
-    tempTotal.textContent=total>0?'今日已临时加时 +'+total+' 分钟（仅今天有效）':''
-    const bonus=Math.round((state.bonusMs??0)/60000)
-    const limit=state.limit??0
-    const effective=Math.round((state.effectiveLimitMs??limit*60000)/60000)
-    tempBudget.hidden=!(total>0||bonus>0)
-    if(total>0||bonus>0){
-      const parts=['固定 '+limit]
-      if(total>0)parts.push('临时 '+total)
-      if(bonus>0)parts.push('星光 '+bonus)
-      tempBudget.textContent='今日有效上限：'+parts.join(' + ')+' = '+effective+' 分钟'
-    }
     const extensionMinutes=Math.round((state.cutoffExtensionMs??0)/60000)
     const hasExtendedCutoff=state.cutoff!=null&&state.effectiveCutoff!=null&&extensionMinutes>0
-    tempCutoffSummary.hidden=!hasExtendedCutoff
-    if(hasExtendedCutoff){
-      tempCutoffSummary.textContent='今日截止已顺延至 '+endLabel(state.effectiveCutoff)+'（配置仍为 '+hhmm(state.cutoff)+'，明天恢复）'
-    }
+    const hasTemp=total>0
+    // One concise line replaces the former cutoff/budget/total/success paragraphs.
+    tempTotal.hidden=!hasTemp
+    tempTotal.textContent=hasTemp
+      ?'今日已临时加时 +'+total+' 分钟。'+(hasExtendedCutoff?'并已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。':'')
+      :''
     const hasClear=total>0||extensionMinutes>0
     if(tempClearWrap)tempClearWrap.hidden=!hasClear
-    const hasTempInfo=total>0||bonus>0||hasExtendedCutoff||tempMsg.textContent.trim().length>0
+    const hasTempInfo=hasTemp||hasExtendedCutoff||tempMsg.textContent.trim().length>0
     tempRoot.hidden=tempToggle.hidden&&!hasTempInfo
     syncTempOptions(state)
   }
@@ -498,9 +486,7 @@ export function familyPanel(control,{onGm,onStarSettings,onStarExchange}={}){
           ? '当前已暂停游戏，恢复固定上限后才能游玩。'
           : '今天已用时长仍达到有效上限，还需继续增加时长或调高固定上限。'
       tempMsg.textContent='已记录 '+result.minutes+' 分钟，但今天仍不能继续玩：'+why+'（今日已临时加时 +'+total+' 分钟）'
-    }else{
-      tempMsg.textContent='已为今天增加 '+result.minutes+' 分钟，仅今天有效。'+(extendCutoff?'并已顺延今日截止时间至 '+endLabel(latest.effectiveCutoff)+'。':'')+' 今日已临时加时 +'+total+' 分钟。'
-    }
+    }else tempMsg.textContent=''
   }
 
   function open(){

@@ -222,3 +222,18 @@ test('临时加时修订：入口仅编辑态显示；编辑提示改小字号�
   assert.match(css, /\.family-temp\[hidden\],\.family-temp-toggle\[hidden\]\{display:none\}/)
   assert.ok(css.includes('.family-clear-actions'))
 })
+
+test('临时加时摘要精简：仅单行「今日已临时加时 +X 分钟。并已顺延今日截止时间至 HH:MM。」', () => {
+  // 持久摘要只保留一段：无顺延仅第一句，有顺延追加第二句（不换行、不带旧括号/有效上限/成功长句）。
+  assert.ok(source.includes("'今日已临时加时 +'+total+' 分钟。'"))
+  assert.ok(source.includes("'并已顺延今日截止时间至 '+endLabel(state.effectiveCutoff)+'。'"))
+  assert.ok(!source.includes('今日有效上限：'))
+  assert.ok(!source.includes('今日截止已顺延至 '))
+  assert.ok(!source.includes('已为今天增加 '))
+  assert.ok(!source.includes('分钟（仅今天有效）'))
+  assert.ok(!source.includes('family-temp-budget') && !source.includes('family-temp-cutoff-summary'))
+  assert.ok(!css.includes('.family-temp-budget') && !css.includes('.family-temp-cutoff-summary'))
+  // 锁定警告与清除成功提示保留为必要的独立反馈。
+  assert.ok(source.includes('但今天仍不能继续玩'))
+  assert.ok(source.includes('已清除今日临时加时，截止时间已还原。'))
+})

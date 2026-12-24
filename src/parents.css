@@ -113,10 +113,6 @@
   text-underline-offset:.2em;font-size:.95em;
 }
 .family-temp-foot{display:grid;gap:4px;justify-items:center}
-.family-temp-cutoff-summary{font-size:.82em;color:#a1551e;font-weight:800;text-align:center}
-.family-temp-cutoff-summary[hidden]{display:none}
-.family-temp-budget{font-size:.82em;color:#6f4b2e;font-weight:700}
-.family-temp-budget[hidden]{display:none}
 .family-temp-total{font-size:.85em;color:#0b776a;font-weight:800}
 .family-temp-total[hidden]{display:none}
 .family-temp-msg{font-size:.85em;line-height:1.35;color:#0b776a;text-align:center;font-weight:700}
