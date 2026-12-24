@@ -64,7 +64,7 @@ export function libraryView(s){
   const gates=['steps','lock'].map(id=>{
     const [sx,sy,sz,rx,ry]=librarySpots[id]
     return '<div class="at-home stair-'+id+'" '+anchor(sx,sy,sz,rx*2,ry*2)+'>'+
-      button('upstairs','','furniture',open?'前往精灵王国':id==='lock'?'二楼的锁':'旋转楼梯')+'</div>'
+      button('upstairs',open&&id==='lock'?'<span class="kingdom-label">精灵王国</span>':'','furniture',open?'前往精灵王国':id==='lock'?'二楼的锁':'旋转楼梯')+'</div>'
   }).join('')
   return '<div class="home-world">'+gates+
     '<div class="at-home elf-in-library" '+anchor(x,.94,z,1.65,1.9)+'>'+

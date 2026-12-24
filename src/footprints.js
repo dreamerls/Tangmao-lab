@@ -10,7 +10,7 @@ export function sandAt(x,z){
 
 const stride={
   player:[.72,.154,.52],dog:[.56,.161,.46],cat:[.51,.137,.41],
-  bunny:[.54,.148,.44],fox:[.57,.155,.46],parrot:[.42,.116,.37],penguin:[.49,.165,.43]
+  bunny:[.54,.148,.44],fox:[.57,.155,.46],parrot:[.42,.116,.37],penguin:[.49,.165,.43],unicorn:[.59,.16,.43]
 }
 const ids=Object.keys(stride)
 export const trackLife=11
@@ -38,7 +38,7 @@ export function stepper(stamp){
   }
 }
 
-// All seven silhouettes share one small texture. Light lips and a darker
+// All eight silhouettes share one small texture. Light lips and a darker
 // inner edge make each mark read as a shallow impression in the sand.
 function printAtlas(){
   const canvas=document.createElement('canvas')
@@ -55,6 +55,8 @@ function printAtlas(){
     }
     if(id==='player'){
       path.addPath(new Path2D('M34 66 C21 35 38 10 66 10 C96 10 104 39 89 67 Q65 60 34 66 Z M38 76 Q62 70 85 77 C93 127 31 127 38 76 Z'))
+    }else if(id==='unicorn'){
+      path.addPath(new Path2D('M29 100 C-12 1 140 1 99 100 Q87 114 80 98 C108 23 20 23 48 98 Q41 114 29 100 Z'))
     }else if(id==='penguin'){
       path.addPath(new Path2D('M43 98 Q39 84 16 41 Q11 17 32 31 L49 46 L57 21 Q64 5 72 22 L80 46 L98 31 Q118 16 112 41 L86 99 Q65 121 43 98 Z'))
     }else if(id==='parrot'){

@@ -1,7 +1,10 @@
 import {versionLabel} from './version.js'
 import {nameOf} from './profile.js'
 import {islandTime} from './daylight.js'
+import {seaLife,seaMenu,seaDish,rarity} from './diving.js'
+import {diveLine} from './diveLines.js'
 import {icon} from './icons.js'
+import {unicornCost} from './game.js'
 import {animals,names,treasureValues,crops,cropLeft,snacks,cans,meals,toys,gear,ingredients,resources,cost,shipPrice,recipes,cookSeconds,levels,today,playerRank,xpLimit,xpThresholds,skillCost,foodFullness,foodMood,toyXp,toyMood,moodValue,hungry,canGoOut,canSkill,skills,dailyStatus,fishingLeft,rewardLimits} from './game.js'
 import {readQuestion} from './math.js'
 
@@ -23,7 +26,8 @@ export const skillSpeech=[
   '小兔会浇水。它能给所有的种子一起浇水！',
   '小狐狸会帮忙收菜。请它帮忙，能多收一个果实。',
   '小鹦鹉会加时间。采蘑菇的时候，可以多玩五秒！',
-  '小企鹅会找朋友。每一盘消消乐，都能多提示一次！'
+  '小企鹅会找朋友。每一盘消消乐，都能多提示一次！',
+  '彩虹独角兽每天可以召唤一次宝石，有一半的机会成功哦！'
 ]
 const levelTag=n=>'<span class="rank-tag">'+i('star')+n+'级</span>'
 function experience(r,detail=false){
@@ -185,14 +189,16 @@ export function makePanel(s,page,sub,q,which){
     }
     if(hungry(p))read='伙伴饿啦，回家喂点好吃的吧！'
     const empty='<div class="empty">'+i('apple')+'去菜园摘一摘</div>'
-    body='<div class="pets-layout"><div class="pet-place">'+preview+skillLink(s)+'</div><section>'+category('pets',homeTabs)+(list?grid(list,3,'mini'):empty)+footer+'</section></div>'
+    const used=s.kingdom.summoned===today()
+    const summon=a==='unicorn'?button('summon',i('diamond')+(used?'今天已召唤':'宝石召唤 · 50%')+' '+i('satiety')+'−20','pet-help summon-gem','宝石召唤，每天一次',used):''
+    body='<div class="pets-layout"><div class="pet-place">'+preview+skillLink(s)+summon+'</div><section>'+category('pets',homeTabs)+(list?grid(list,3,'mini'):empty)+footer+'</section></div>'
   }else if(page==='levels'){
     title=nameOf(s)+'的成长';emblem='star';cls='training'
     read=['喂伙伴，做算术，玩游戏，都能让'+nameOf(s)+'升级！','十级，海底世界。二十级，精灵王国。三十级，岛外世界。']
     body=milestones(s)
   }else if(page==='skills'){
     title='伙伴本领';back=sub==='pets'?'pets':'levels';emblem='paw';cls='training'
-    read='每用一次本领，会用掉二十点饱食度。饿了记得喂它哦！'
+    read='彩虹独角兽每天可以召唤一次宝石，有一半的机会成功哦！'
     body=skillList(s)
   }else if(page==='rename'){
     title='起个名字';back='pets';emblem=a;cls='narrow'
@@ -200,7 +206,8 @@ export function makePanel(s,page,sub,q,which){
     read='你想叫它什么名字呢？'
   }else if(page==='friends'){
     title='我的伙伴';emblem='paw';back='home';wallet=true;cls='friend-book'
-    const away=Object.keys(s.friends).find(id=>!s.residents.includes(id))
+    const outside=Object.keys(s.friends).filter(id=>!s.residents.includes(id))
+    const away=outside[0]
     read=away?'家里可以住五只伙伴。点一下，就能换伙伴啦！':'点喜欢的伙伴，带它回家吧。'
     body=grid(Object.entries(animals).map(([id,v])=>{
       const old=s.friends[id],name=old?.name||v.name,active=a===id
@@ -208,19 +215,26 @@ export function makePanel(s,page,sub,q,which){
       const tag=old?i(sad?'sad':low?'satiety':skills[id].icon):i('lock')
       const art='<span class="friend-art">'+i(id)+'<span class="badge">'+tag+'</span></span>'
       const label='<span class="friend-name"><strong>'+name+'</strong><small>'+v.species+'</small></span>'
-      const detail=old&&s.residents.includes(id)&&low?(old.fullness<10?'太饿了':'饿了'):sad&&id!==away?'想陪玩':active?'在身边':old?s.residents.includes(id)?'在家':'叫回家':v.price+' 金币'
-      const action=old?(active?done(detail):id===away?i('swap')+detail:detail):coins(v.price)
+      const visiting=old&&!s.residents.includes(id)
+      const detail=visiting?'叫回家':low?(old.fullness<10?'太饿了':'饿了'):sad?'想陪玩':active?'在身边':old?'在家':id==='unicorn'?'找精灵女王兑换':v.price+' 金币'
+      const action=old?(active?done(detail):visiting?i('swap')+detail:detail):id==='unicorn'?i('relic')+s.kingdom.relics+' / '+unicornCost:coins(v.price)
       return button((old?'choose:':'adopt:')+id,art+label+'<span class="friend-cost">'+action+'</span>',
         'friend-card friend-'+id+(active?' selected':''),v.species+' '+name+'，'+detail+(old?'，饱食'+old.fullness+'，心情'+moodValue(old):''))
-    }).join(''),3,'adopt-list')+(away?'<p class="switch-note">'+i('swap')+' 叫'+s.friends[away].name+'回家，换下'+p.name+'</p>':row(big('math','math',day.left?'去赚金币':'去练习','gold small')))
+    }).join(''),3,'adopt-list')+(away?'<p class="switch-note">'+i('swap')+' 叫'+outside.map(id=>s.friends[id].name).join('或')+'回家，换下'+p.name+'</p>':row(big('math','math',day.left?'去赚金币':'去练习','gold small')))
   }else if(page==='adopt'){
     const animal=animals[sub]
     title=animal.species;back='friends';emblem=sub;wallet=true;cls='narrow welcome-pet'
     const favorite='<span class="favorite">'+i('heart')+i(animal.fav)+names[animal.fav]+'</span>'
     const hello=ib('greet','paw','和'+animal.name+'打招呼','greet')
-    body='<div class="meet-room"><div id="model" class="meet"></div>'+favorite+hello+'</div>'+
-      '<div class="greeting">带'+animal.name+'回家吗？</div>'+row(big('choose:'+sub,'coin',animal.price+'　带回家','gold'))
-    read='我是'+animal.species+animal.name+'！花'+animal.price+'个金币，带我回家吗？'
+    body='<div class="meet-room"><div id="model" class="meet"></div>'+favorite+hello+'</div>'
+    if(sub==='unicorn'){
+      body+='<div class="greeting">'+i('relic')+' '+s.kingdom.relics+' / '+unicornCost+'　精灵秘宝</div>'+
+        '<p class="details">去精灵王国找女王兑换<br>一天一次，答对 3 题得 1 个秘宝<br>彩虹会召唤宝石哦！</p>'
+      read='你好呀，小伙伴'
+    }else{
+      body+='<div class="greeting">带'+animal.name+'回家吗？</div>'+row(big('choose:'+sub,'coin',animal.price+'　带回家','gold'))
+      read='我是'+animal.species+animal.name+'！花'+animal.price+'个金币，带我回家吗？'
+    }
   }else if(page==='garden'){
     title='大菜园'
     const left=cropLeft(s), now=Date.now(), growing=s.plots.some(plot=>plot?.end>now)
@@ -298,7 +312,7 @@ export function makePanel(s,page,sub,q,which){
     const progress=[['house','登录',day.login],['math','答题',day.math],['duck','小游戏',day.games]]
     body='<div class="cash-total">'+i('coin')+day.total+' / 150</div>'+progress.map(([ico,label,value])=>
       '<div class="cash-line">'+i(ico)+'<b>'+label+'</b><span><em style="width:'+value*2+'%"></em></span><strong>'+value+' / 50</strong></div>').join('')+
-      '<p class="cash-note">宝箱和钓鱼共用额度，消消乐和挖蛤蜊每轮 10 枚。<br>祈福、卖宝藏的金币另算。</p>'+
+      '<p class="cash-note">宝箱和钓鱼共用额度，消消乐和挖蛤蜊每轮 10 枚。<br>祈福、卖宝藏和卖鱼的金币另算。</p>'+
       row(big('math','math','答题','small gold')+big('go:pool','duck','消消乐','small')+big('go:beach','shovel','挖蛤蜊','small')+
         big('go:fountain',s.blessing.surprise?'starwing':'fountain',s.blessing.surprise?'找宝藏':s.blessing.date===today()?'已祈福':'祈福','small gold'))
   }else if(page==='basket'){
@@ -306,7 +320,9 @@ export function makePanel(s,page,sub,q,which){
     read='这是你的食材篮。点一点，听听它叫什么吧！'
     const cells=ingredients.map(k=>card('ingredient:'+k,k,names[k],'× '+bag(k),
       'catch-'+k+(bag(k)?' stocked':' unseen'),i('speak'))).join('')
-    body=grid(cells,3,'pantry-items')+'<p class="stash-note">小岛收藏</p>'+inventory(resources.filter(k=>k!=='leaf'||bag(k)))+
+    const catches=seaMenu.map(a=>card('ingredient:'+a.id,a.id,a.name,'× '+bag(a.id)+'　'+coins(a.price),
+      bag(a.id)?'stocked':'unseen',i('speak'))).join('')
+    body=grid(cells,3,'pantry-items')+'<p class="stash-note">浅海收获 · 白天可卖给戴夫</p>'+grid(catches,4,'pantry-items dive-pantry')+'<p class="stash-note">小岛收藏</p>'+inventory(resources.filter(k=>k!=='leaf'||bag(k)))+
       row(big('kitchen','kitchen','去做饭','small')+big('dig','shovel',sub==='dig'?'接着挖':'去挖蛤蜊','gold small'))
   }else if(page==='kitchen'){
     title='小厨房';back='home';cls='kitchen-panel'
@@ -317,18 +333,23 @@ export function makePanel(s,page,sub,q,which){
       const needs=items.map(([k,n])=>'<span class="'+(bag(k)<n?'missing':'')+'">'+i(k)+'</span>').join('')
       return card('dish:'+id,id,names[id],needs,ready?'selected':'',ready?i('check'):'')
     })
+    const marine=dishes.splice(meals.findIndex(id=>seaDish[id]))
     dishes.push(card('basket:kitchen','basket','食材篮','看一看'))
-    body=(s.cooking?cookingBar(s.cooking):'')+grid(dishes.join(''),4,'dishes')+row(big('garden','garden','收菜','small')+big('go:beach','shovel','去沙滩','small gold'))
+    const seaBlock='<p class="stash-note">浅海食谱</p>'+grid(marine.join(''),4,'dishes')
+    const simple=grid(dishes.join(''),4,'dishes')
+    body=(s.cooking?cookingBar(s.cooking):'')+(seaMenu.some(a=>bag(a.id))?seaBlock+'<p class="stash-note">小岛食谱</p>'+simple:simple+seaBlock)+row(big('garden','garden','收菜','small')+big('go:beach','shovel','去沙滩','small gold'))
   }else if(page==='dish'){
     const items=Object.entries(recipes[sub])
     title=names[sub];emblem='kitchen';back='kitchen';cls='narrow dish'
     const lacks=items.filter(([k,n])=>bag(k)<n)
-    const beach=lacks.some(([k])=>ingredients.includes(k))
+    const sea=lacks.some(([k])=>seaLife[k])
+    const beach=sea||lacks.some(([k])=>ingredients.includes(k))
     const action=lacks.length?beach?big('go:beach','shovel','去沙滩','gold'):big('garden','garden','去收菜','gold'):big('make:'+sub,'kitchen','开始做','gold')
     const details=items.map(([k,n])=>'<span class="'+(bag(k)<n?'missing':'')+'">'+i(k)+names[k]+'<small>'+bag(k)+' / '+n+'</small></span>').join('')
     body='<div class="portrait">'+i(sub)+'</div><div class="recipe-line">'+details+'</div>'+
       (s.cooking?cookingBar(s.cooking)+row(big('kitchen','back','回厨房')):'<div class="cook-estimate">需要 '+cookSeconds[sub]+' 秒</div>'+row(action))
-    read=[title+'。',s.cooking?cookingLine:lacks.length?beach?'去沙滩，挖点食材吧！':'去菜园，摘点果子和蔬菜吧！':'食材齐啦，点锅做饭吧！']
+    if(seaDish[sub])body='<div class="details">'+rarity[seaDish[sub].tier]+' · 饱食 +'+foodFullness[sub]+(sea?' · 白天找戴夫潜水':'')+'</div>'+body
+    read=[title+'。',s.cooking?cookingLine:lacks.length?sea?diveLine.find:beach?'去沙滩，挖点食材吧！':'去菜园，摘点果子和蔬菜吧！':'食材齐啦，点锅做饭吧！']
   }else if(page==='cooking'){
     title='正在做饭';emblem='kitchen';back='kitchen';cls='narrow pot-panel'
     read='开始做饭啦！你可以先出去玩，做好了会帮你收好。'
@@ -368,6 +389,7 @@ export function makePanel(s,page,sub,q,which){
     title='怎么玩';emblem='map';back='settings'
     const tips=[['math','点宝箱答题，每天前 '+s.limit+' 题有奖'],['garden','浇水后 2 小时成熟，点一块地答题，答对提前 1 小时，每天 5 题'],['home','点小屋门回家，喂食、换装'],['home','点一下摸摸伙伴，连点两下挑玩具','ball'],['home','饱食低于 40 会饿，低于 10 留在家','satiety'],['home','心情 7 天慢慢降到 0。心情为 0 会在家休息。喂食或陪玩就能恢复','mood'],['home','夜里点床，睡一觉就天亮啦','moon'],['shop','点店门进店，找机器人买东西'],['go:woods','点森林里的绿门，去树屋图书馆'],['go:woods','摇一摇橙色树，每天能捡 3 根木头','wood'],['go:garden','菜园旁的大苹果，每天能摘 3 个'],['kitchen','收菜、挖海鲜，进小屋做饭']]
     tips.push(['go:woods','森林每天采蘑菇 2 轮，过 6 关得 1 张券，攒 10 张白天找绿树叶换邀请函','elf'],['go:cove','找美人鱼，去海底解谜','mermaid'],['fishing','点鱼竿钓鱼，每天 5 次'],['go:shipyard','船坞找海盗爷爷，看看海盗船','ship'],['go:pool','泳池消消乐 30 关，每天免费提示 1 次'],['go:beach','找冒泡的小沙坑，挖 5～8 下'],['go:fountain','点女神像祈福，有机会跟星光蝶寻宝'])
+    tips.push(['go:beach','白天找戴夫，听英语得氧气瓶。潜水一次 5 分钟，最多带回 5 只，可以卖掉或给伙伴做饭。','goggles'])
     read='点门才能进屋哦。点宝箱答题，点地图去探险吧！'
     body='<div class="guide">'+tips.map(([k,t,ico])=>button(k,i(ico||({fishing:'fish','go:woods':'book','go:garden':'apple','go:pool':'duck','go:beach':'shovel','go:fountain':'fountain'}[k]||k))+t)).join('')+'</div>'
   }

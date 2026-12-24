@@ -1,6 +1,7 @@
 import {normalizeProfile} from './profile.js'
 import {nextQuestion} from './math.js'
 import {mushroomLevels} from './mushroom.js'
+import {freshDive,validDive,seaMenu} from './diving.js'
 import {validBoard,validLegacyBoard,linkLevels,isCleared,findPair} from './link.js'
 import {createStarBank,validateStarBank} from './starBank.js'
 
@@ -13,7 +14,8 @@ export const animals={
   bunny:{species:'小白兔',name:'糯米',price:75,fav:'carrot',voice:'jump',heartY:2.38},
   fox:{species:'小狐狸',name:'枫糖',price:110,fav:'berry',voice:'fox',heartY:2},
   parrot:{species:'小鹦鹉',name:'啾啾',price:60,fav:'apple',voice:'parrot',heartY:1.92},
-  penguin:{species:'小企鹅',name:'团团',price:90,fav:'fish',voice:'penguin',heartY:1.82}
+  penguin:{species:'小企鹅',name:'团团',price:90,fav:'fish',voice:'penguin',heartY:1.82},
+  unicorn:{species:'彩虹独角兽',name:'彩虹',fav:'apple',voice:'flutter',heartY:2.37}
 }
 // One draw per completed pit. Integer weights keep even the rarest catch exact.
 const shoreWeights={clam:600,crab:80,moonShell:80,razor:40,kingRazor:5,octopus:1}
@@ -29,18 +31,24 @@ export const names={
 export const crops=['carrot','berry','corn']
 export const snacks=[...crops,'fish','apple','cookie']
 export const cans=Object.keys(animals).map(id=>id+'Can')
-for(const [index,label] of ['小狗','小猫','兔兔','狐狸','鹦鹉','企鹅'].entries())names[cans[index]]=label+'罐头'
+for(const [index,label] of ['小狗','小猫','兔兔','狐狸','鹦鹉','企鹅','独角兽'].entries())names[cans[index]]=label+'罐头'
 export const recipes={
   salad:{berry:1,carrot:1},soup:{clam:1,corn:1},rice:{crab:1,carrot:1},
   cake:{moonShell:1,berry:1},noodles:{razor:1,corn:1},royal:{kingRazor:1,carrot:1,corn:1},bento:{octopus:1,berry:1,corn:1}
 }
-export const meals=Object.keys(recipes)
 export const cookSeconds={salad:10,soup:20,rice:25,cake:30,noodles:30,royal:50,bento:45}
+for(const a of seaMenu){
+  names[a.id]=a.name;names[a.dish]=a.dishName
+  recipes[a.dish]={[a.id]:1,[a.side]:1}
+  cookSeconds[a.dish]=a.seconds
+}
+export const meals=Object.keys(recipes)
 export const food=[...snacks,...meals,...cans]
 export const foodFullness={
   carrot:15,berry:15,corn:15,fish:25,apple:20,cookie:20,
   salad:35,soup:40,rice:45,cake:45,noodles:55,royal:70,bento:75,
-  ...Object.fromEntries(cans.map(id=>[id,60]))
+  ...Object.fromEntries(cans.map(id=>[id,60])),
+  ...Object.fromEntries(seaMenu.map(a=>[a.dish,a.fullness]))
 }
 export function hungry(p){return p.fullness<40}
 export const toys=['ball','duck','frisbee']
@@ -62,13 +70,14 @@ export function canGoOut(p,now=Date.now()){return p.fullness>=10&&moodValue(p,no
 export const gear=['scarf','bow','bee','flower','cape']
 export const resources=['leaf','wood','shell','yarn']
 export const cost={
-  dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,
+  dogCan:10,catCan:10,bunnyCan:10,foxCan:12,parrotCan:12,penguinCan:12,unicornCan:12,
   ball:260,duck:280,frisbee:300,scarf:950,flower:975,bow:1000,cape:1025,bee:1050
 }
 export const levels={plus:'10 以内加法','10':'10 以内加减','20':'20 以内加减','50':'50 以内加减','100':'100 以内加减'}
 export const rewardLimits=[5,10,15]
 export const poolHintPrice=50
 export const invitationCost=10
+export const unicornCost=50
 export const mushroomLimit=2
 export const shipPrice=100000
 export function buyShip(s){
@@ -113,7 +122,8 @@ export const skills={
   bunny:{icon:'water',title:'浇水',help:'一次给所有干地浇水'},
   fox:{icon:'garden',title:'丰收',help:'这块地多收 1 个'},
   parrot:{icon:'parrot',title:'加时',help:'采蘑菇多 5 秒，每局 1 次'},
-  penguin:{icon:'penguin',title:'找一对',help:'消消乐多 1 次提示，每关 1 次'}
+  penguin:{icon:'penguin',title:'找一对',help:'消消乐多 1 次提示，每关 1 次'},
+  unicorn:{icon:'diamond',title:'宝石召唤',help:'每天 1 次，50% 机会召唤一颗宝石'}
 }
 export function canSkill(s,id,now=Date.now()){
   return s.active===id&&Object.hasOwn(skills,id)&&s.friends[id]?.fullness>=skillCost&&moodValue(s.friends[id],now)>0
@@ -130,10 +140,10 @@ export function newGame(){
     xp:0,xpDay:{date:today(),count:0},
     limit:defaultLimit,daily:newDay(),cropDay:{date:today(),count:0},fishingDay:{date:today(),count:0},
     mushroomDay:{date:today(),count:0},harvestToday:newHarvest(),blessing:{date:'',surprise:''},
-    pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),
+    pool:{cleared:0,board:null},sand:newSand(),mushroom:newMushroomProgress(),kingdom:newKingdom(),
     active:'dog',residents:['dog'],friends:{dog:member('dog')},
     plots:[{kind:'carrot',end:1},{kind:'berry',end:1},null],
-    bag:{corn:1,apple:1,yarn:1},cooking:null,
+    bag:{corn:1,apple:1,yarn:1},cooking:null,diving:freshDive(),
     total:0,first:0,harvests:0,rounds:0,today:'',taken:[],recent:[],
     last:null,
     // 星光时间银行属于孩子数据，随主存档导出/导入；设备本地的兑换/截止/PIN 不在其中。
@@ -145,6 +155,25 @@ const int=(v,max=9999999)=>Number.isInteger(v)&&v>=0&&v<=max
 function newDay(date=today()){return {date,count:0,login:0,math:0,games:0,freeHint:true}}
 function newHarvest(date=today()){return {date,apple:0,wood:0}}
 function newMushroomProgress(){return {level:1,tickets:0,invitation:false}}
+export const lessonCount=10
+export const allLessons=(1<<lessonCount)-1
+export const bloomChapters=[[0,1,2],[3,4,5],[6,7,8,9]]
+function newKingdom(){return {stars:0,blooms:0,lessons:Array(7).fill(0),keptPearls:0,relics:0,day:'',answered:0,summoned:''}}
+
+// Old saves packed six three-bit results into one integer. The seventh
+// result lived on the palace flowers. Never infer a legacy prize on replay.
+function restoreLessons(k){
+  if(!k||typeof k!=='object'||!int(k.blooms,7))return false
+  if(!Object.hasOwn(k,'lessons'))k.lessons=0
+  if(int(k.lessons,0x3ffff)){
+    if(Object.hasOwn(k,'keptPearls'))return false
+    const old=k.lessons
+    k.lessons=[old&7,old>>>3&7,k.blooms,old>>>6&7,old>>>9&7,old>>>12&7,old>>>15&7]
+    k.keptPearls=k.lessons.reduce((bits,m,id)=>m===7?bits|(1<<id):bits,0)
+  }
+  return Array.isArray(k.lessons)&&k.lessons.length===7&&int(k.keptPearls,127)&&
+    [...k.lessons].every((m,id)=>int(m,allLessons)&&(!(k.keptPearls&(1<<id))||(m&7)===7))
+}
 function validDate(date){
   if(typeof date!=='string'||!/^\d{4}-\d{1,2}-\d{1,2}$/.test(date))return false
   const [year,month,day]=date.split('-').map(Number)
@@ -191,6 +220,19 @@ export function validate(state){
   if(!int(state.morningAt,8e15))throw Error('小岛时间不完整')
   if(!Object.hasOwn(state,'ownsShip'))state.ownsShip=false
   if(!Object.hasOwn(state,'reefStars'))state.reefStars=0
+  if(!Object.hasOwn(state,'diving'))state.diving=freshDive()
+  if(!validDive(state.diving))throw Error('潜水装备或单词进度不完整')
+  if(!Object.hasOwn(state,'kingdom'))state.kingdom=newKingdom()
+  else if(state.kingdom&&Object.keys(state.kingdom).length===2&&Object.hasOwn(state.kingdom,'stars')&&Object.hasOwn(state.kingdom,'blooms')){
+    state.kingdom={...newKingdom(),...state.kingdom,lessons:0}
+    delete state.kingdom.keptPearls
+  }
+  const kingdom=state.kingdom
+  if(!int(kingdom?.stars,7)||!int(kingdom?.blooms,7)||!int(kingdom.relics)||
+    !restoreLessons(kingdom)||
+    !int(kingdom.answered,3)||(kingdom.day===''?kingdom.answered!==0:!validDate(kingdom.day))||
+    (kingdom.summoned!==''&&(!state.friends.unicorn||!validDate(kingdom.summoned))))
+    throw Error('精灵王国记录不完整')
   if(typeof state.ownsShip!=='boolean'||!int(state.reefStars,7))throw Error('海洋探险记录不完整')
   const owned=Object.keys(state.friends)
   if(!Object.hasOwn(state,'residents')){
@@ -324,6 +366,66 @@ export function startGroveRound(s,previous=null){
   return true
 }
 
+export function canVisitKingdom(s){
+  return !!s?.mushroom.invitation&&playerRank(s).level>=20
+}
+
+// Bits identify individual stars. After lighting the gate, a new visit
+// starts another hunt without extinguishing the original lights.
+export function startStarHunt(s){
+  return s.kingdom.stars===7?0:s.kingdom.stars
+}
+export function lightStar(s,index){
+  if(!canVisitKingdom(s)||!int(index,2))return false
+  s.kingdom.stars|=1<<index
+  return true
+}
+export function lessonMask(s,id){
+  return int(id,6)?s.kingdom.lessons[id]:0
+}
+export function finishLesson(s,id,level){
+  if(!int(id,6)||!canVisitKingdom(s)||!int(level,lessonCount-1)||(lessonMask(s,id)&(1<<level)))return false
+  s.kingdom.lessons[id]|=1<<level
+  if(id===2)bloomChapters.forEach((levels,i)=>{
+    if(levels.every(n=>lessonMask(s,2)&(1<<n)))s.kingdom.blooms|=1<<i
+  })
+  addXp(s,10)
+  return true
+}
+export function hasPearl(s,id){
+  return int(id,6)&&(lessonMask(s,id)===allLessons||!!(s.kingdom.keptPearls&(1<<id)))
+}
+export function pearlCount(s){
+  return s.kingdom.lessons.filter((_,id)=>hasPearl(s,id)).length
+}
+
+export function queenProgress(s){
+  return s.kingdom.day===today()?s.kingdom.answered:0
+}
+// Only accept the current day's next question, including after a reload.
+export function solveQueenQuestion(s,day,index){
+  if(!canVisitKingdom(s)||day!==today()||!int(index,2)||queenProgress(s)!==index)return false
+  s.kingdom.day=day
+  s.kingdom.answered=index+1
+  if(index===2)s.kingdom.relics++
+  addXp(s,5)
+  return true
+}
+export function redeemUnicorn(s){
+  if(!canVisitKingdom(s)||s.friends.unicorn||s.kingdom.relics<unicornCost)return false
+  s.kingdom.relics-=unicornCost
+  s.friends.unicorn=member('unicorn')
+  return adopt(s,'unicorn')
+}
+export function summonGem(s,random=Math.random){
+  const day=today()
+  if(s.kingdom.summoned===day||!useSkill(s,'unicorn'))return null
+  s.kingdom.summoned=day
+  const gem=random()<.5?rollTreasure(random):''
+  if(gem)give(s,gem)
+  return {gem}
+}
+
 export function redeemInvitation(s){
   const progress=s.mushroom
   if(progress.invitation||progress.tickets<invitationCost)return false
@@ -416,7 +518,7 @@ export function buy(s,item){
 export function adopt(s,id){
   if(!Object.hasOwn(animals,id))return false
   if(!s.friends[id]){
-    if(s.coins<animals[id].price)return false
+    if(!Number.isInteger(animals[id].price)||s.coins<animals[id].price)return false
     s.coins-=animals[id].price;s.friends[id]=member(id)
   }
   // Calling a sixth friend swaps the current companion's place, never their progress.

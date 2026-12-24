@@ -132,7 +132,7 @@ function sunhat(head) {
   form(hat,coral,0,0,0,[[.442,.033],[.458,.054],[.44,.147],[.429,.162],[.413,.152]],.97)
   oval(hat,0x70ad52,.245,.109,.382,.11,.045,.027,0,.45,-.4)
   daisy(hat,.316,.14,.331,.135,cream,0,.76)
-  weld(head,hat)
+  return hat
 }
 
 function sailorHat(head) {
@@ -148,7 +148,7 @@ function sailorHat(head) {
   oval(hat,honey,0,.151,.55,.066,.015,.015)
   oval(hat,honey,0,.195,.54,.04,.04,.021)
   oval(hat,cream,0,.195,.558,.017,.017,.009)
-  weld(head,hat)
+  return hat
 }
 
 function forestCap(head) {
@@ -164,7 +164,7 @@ function forestCap(head) {
   oval(hat,honey,0,.36,0,.059,.039,.061)
   oval(hat,0xffdc54,0,.136,.468,.115,.06,.025,-.34,0,.56)
   cord(hat,0xce8623,.01,[[-.11,.077,.524],[-.048,.118,.507],[.035,.159,.48]])
-  weld(head,hat)
+  return hat
 }
 
 function playerHead(head, profile) {
@@ -212,8 +212,7 @@ function playerHead(head, profile) {
   oval(head,nose,0,-.123,.433,.039,.03,.031)
   cord(head,lips,.013,[[-.066,-.186,.413],[0,-.217,.409],[.066,-.186,.413]])
   const hat = [sunhat,sailorHat,forestCap][outfit]
-  hat(head)
-  return eyes(head,.189,-.039,.416,.076,true,style)
+  return {hat:hat(head),...eyes(head,.189,-.039,.416,.076,true,style)}
 }
 
 function uniform(body, profile, color, dress) {
@@ -335,6 +334,7 @@ export function createPlayer(profile = getAvatar()) {
     return {shoulder,elbow,wrist}
   })
   // Return the elf's greeting with the hand nearest him.
+  root.userData.suitJoints={head,body,legs,hat:face.hat}
   root.userData.wave = (progress,side) => {
     const lift=THREE.MathUtils.smoothstep(progress,.13,.34)*(1-THREE.MathUtils.smoothstep(progress,.81,1))
     if(!lift)return
@@ -542,7 +542,8 @@ function dressPet(body,head,outfit,id) {
     form(body,0x92dffc,0,.428,-.218,[[.346,-.233],[.365,-.213],[.359,-.191]],.97,.545)
     oval(body,0x419beb,0,.322,.268,.157,.111,.075,.29)
     star(body,0,.312,.353,.107)
-    star(body,0,.532,-.55,.103,.34)
+    if(id==='unicorn')star(body,0,.614,-.448,.105,.85)
+    else star(body,0,.532,-.55,.103,.34)
   } else if (outfit === 'bee') {
     const bird=id==='parrot'||id==='penguin'
     if(bird){
@@ -818,6 +819,138 @@ function petJump(p,a,b) {
   return 4*u*(1-u)
 }
 
+const rainbow=[0xff609c,0xff9a5e,0xffda52,0x55e6ba,0x56c5ff,0xaa83ff]
+
+// Each lock starts under the coat, swells into a soft curl and tapers to a tip.
+function hairLock(part,color,radius,points) {
+  const path=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)))
+  const g=new THREE.TubeGeometry(path,16,radius,8)
+  const v=g.attributes.position,point=new THREE.Vector3()
+  for(let i=0;i<=16;i++){
+    const t=i/16,center=path.getPointAt(t)
+    const size=Math.sqrt(Math.max(0,1-((t-.4)/.6)**2))
+    for(let j=i*9;j<i*9+9;j++){
+      point.fromBufferAttribute(v,j).sub(center).multiplyScalar(size).add(center)
+      v.setXYZ(j,point.x,point.y,point.z)
+    }
+  }
+  g.computeVertexNormals()
+  paint(part,g,color,0,0,0)
+}
+
+function unicornHead(head,fur,ears) {
+  oval(head,fur,0,0,0,.442,.393,.379)
+  oval(head,0xffdee6,0,-.166,.348,.196,.127,.139,.15)
+  for(const s of sides){
+    const ear=joint(head,s*.245,.249,-.034)
+    ears.push(ear)
+    form(ear,fur,0,0,0,[[0,-.076],[.105,-.023],[.119,.068],[.097,.164],
+      [.052,.251],[.019,.282],[0,.286]],.72,0,0,0,16)
+    oval(ear,0xff92b4,0,.138,.045,.069,.104,.039,-.191)
+    oval(head,0xff87a9,s*.275,-.109,.275,.067,.036,.018,.28,s*.67)
+    oval(head,0xffd6cf,s*.285,-.101,.288,.019,.01,.008,.28,s*.67)
+    oval(head,0xb6617a,s*.084,-.149,.472,.017,.026,.011,-.13,s*.27,-s*.38)
+  }
+  cord(head,0x8e465e,.01,[[-.064,-.202,.474],[0,-.231,.469],[.064,-.202,.474]])
+  // The forelock sweeps across the brow, leaving room for the horn and bow.
+  for(const [i,color] of rainbow.entries()){
+    const k=i-2.5
+    hairLock(head,color,.069,[
+      [k*.044,.316,.084],[k*.073,.403-.01*k*k,-.095],
+      [k*.077+.029,.273-.008*k*k,-.311],[k*.068-.024,.012,-.406+.006*k*k],
+      [k*.064-.071,-.185,-.371+.007*k*k],[k*.045+.037,-.322,-.316]
+    ])
+  }
+  hairLock(head,rainbow[0],.093,[[.023,.311,.058],[-.136,.349,.14],[-.288,.246,.18],[-.376,.156,.151],[-.404,.064,.201]])
+  hairLock(head,rainbow[1],.071,[[.005,.301,.108],[-.125,.306,.234],[-.263,.213,.238],[-.347,.143,.239]])
+  hairLock(head,rainbow[2],.057,[[.021,.305,.15],[-.064,.254,.294],[-.167,.174,.31],[-.268,.154,.294]])
+  hairLock(head,rainbow[3],.051,[[.06,.322,.144],[.026,.248,.294],[-.026,.184,.353],[-.131,.118,.368]])
+  hairLock(head,rainbow[4],.069,[[.013,.307,.119],[.093,.267,.268],[.174,.206,.29],[.268,.146,.285]])
+  hairLock(head,rainbow[5],.077,[[.005,.314,.079],[.153,.314,.182],[.27,.238,.223],[.359,.12,.238]])
+  const pin=joint(head,-.293,.218,.281)
+  pin.rotation.set(-.4,-.63,.24)
+  star(pin,0,0,0,.081)
+  oval(pin,0xfff6ae,0,0,.014,.024,.024,.009)
+  weld(head,pin)
+  const horn=joint(head,0,.337,.181)
+  horn.rotation.x=.37
+  form(horn,0xffd544,0,0,0,[[0,-.043],[.092,-.022],[.093,.025],[.064,.147],[.024,.285],[.012,.317],[0,.321]])
+  const spiral=[]
+  for(let i=0;i<=40;i++){
+    const t=i/40,a=t*tau*2.6,r=.091-.071*t
+    spiral.push([r*Math.sin(a),.025+.254*t,r*Math.cos(a)])
+  }
+  cord(horn,0xf59e24,.011,spiral,48)
+  oval(horn,0xffb628,0,.002,0,.115,.041,.115)
+  weld(head,horn)
+  return eyes(head,.185,-.004,.348,.079,false,0x9672df)
+}
+
+function createUnicorn(outfit,colors) {
+  const fur=colors?.fur??0xfffbff
+  const root=joint(),body=joint(root),head=joint(body,0,.842,.161)
+  const tail=joint(body,0,outfit==='cape'?.356:.453,-.397),ears=[],wings=[],legs=[]
+  const face=unicornHead(head,fur,ears)
+  oval(body,fur,0,.371,-.081,.271,.251,.372)
+  oval(body,fur,0,.463,.125,.188,.244,.168,-.115)
+  for(const [i,color] of rainbow.entries()){
+    const k=i-2.5
+    hairLock(tail,color,.059,[
+      [k*.018,0,0],[k*.054+.018,.106-.006*k*k,-.159],
+      [k*.062-.034,.054,-.302+.008*k*k],[k*.061+.012,-.132,-.393+.009*k*k],
+      [k*.045+.094,-.214+.009*k,-.425],[k*.031+.157,-.184+.012*k,-.522]
+    ])
+  }
+  for(const s of sides){
+    if(outfit!=='bee'){
+      const wing=joint(body,s*.216,.393,-.134)
+      wings.push(wing)
+      for(let i=0;i<3;i++){
+        oval(wing,[fur,0xe2f8ff,0xe2daff][i],0,.257-i*.068,-.105-i*.067,
+          .072,.278-i*.028,.081,-.35-i*.346)
+      }
+      oval(wing,fur,s*.03,.113,-.086,.079,.17,.106,-.625)
+      oval(wing,honey,s*.096,.111,-.078,.022,.057,.057)
+      oval(wing,0xff86c0,s*.113,.111,-.078,.014,.034,.034)
+    }
+    for(const front of sides){
+      const leg=joint(body,s*.141,.332,front*.217-.054)
+      legs.push(leg)
+      oval(leg,fur,0,-.099,0,.098,.196,.103)
+      form(leg,0xb299f6,0,-.323,.014,[[0,-.008],[.093,-.008],[.104,.005],[.092,.077],[0,.095]],1.118,0,0,0,16)
+      oval(leg,0xffc032,0,-.239,.009,.102,.027,.107)
+    }
+  }
+  // The thick forelock sits further forward than the other pets' fur.
+  const accessories=joint(head,0,.036,.081)
+  dressPet(body,accessories,outfit,'unicorn')
+  weld(head,accessories)
+  return seal(root,(t,walking,happy,progress)=>{
+    // A pat prompts a little wing-assisted pirouette. Keep the world transform
+    // untouched so the pony lands in the same spot in every room.
+    const p=Number.isFinite(progress)&&progress>0&&progress<1 ? progress : 0
+    const stride=p?0:Math.sin(t*13)*(Number(walking)||0)
+    const hop=p?petJump(p,.083,.891):happy?Math.max(0,Math.sin(t*10)):0
+    const turn=tau*petEase(p,.131,.829),breath=Math.sin(t*3.1)
+    body.position.y=.046*Math.abs(stride)+hop*(p?.416:.182)
+    body.rotation.set(-.136*hop,turn,.045*stride+.107*hop*Math.sin(turn),'YXZ')
+    head.position.y=.842+.012*breath
+    head.rotation.set(-.393+.025*breath-.05*hop,.083*Math.sin(t*2)+.19*hop,.062*Math.sin(t*1.87)+.03*stride)
+    tail.rotation.set(.097*Math.sin(t*4.3)+.31*hop,.312*Math.sin(t*3.2)+.66*hop,.094*Math.cos(t*4))
+    for(let i=0;i<2;i++){
+      const s=sides[i]
+      ears[i].rotation.z=-s*(.361+.043*breath+.116*hop+.058*Math.abs(stride))
+      if(wings[i]){
+        const flap=hop*(.32+.514*Math.sin(t*19))+.109*Math.abs(stride)
+        wings[i].rotation.set(-.414,0,-s*(.932+.065*breath+flap))
+      }
+      legs[i*2].rotation.x=.535*stride*s+.316*hop
+      legs[i*2+1].rotation.x=-.535*stride*s-.581*hop
+    }
+    blink(face,t,p?hop>.29:happy||progress===true,.59)
+  })
+}
+
 // The puppy's ears, hat and paws can all support its weight while rolling.
 // Check their actual vertices instead of lifting the whole rig by a fixed offset.
 function floorContact() {
@@ -919,6 +1052,7 @@ function puppyRoll(body,head,ears,tail,paws,c,outfit,coat) {
 
 export function createPet(id='dog', outfit='none', colors=null) {
   if(id==='parrot'||id==='penguin')return createBird(id==='parrot',outfit,colors)
+  if(id==='unicorn')return createUnicorn(outfit,colors)
   if (!Object.hasOwn(coats,id)) id='dog'
   const c=colors ? {...coats[id], ...colors} : coats[id]
   const root = joint(), body = joint(root), head = joint(body,0,.807,.126)

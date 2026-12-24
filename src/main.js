@@ -11,6 +11,20 @@ import './wishes.css'
 import './library.css'
 import './grove.css'
 import './reef.css'
+import './dive.css'
+import {diveVisit} from './diveVisit.js'
+import {outfittingSite,species} from './diving.js'
+import {diveLine} from './diveLines.js'
+import './kingdom.css'
+import './court.css'
+import './fairyLessons.css'
+import './fairyWords.css'
+import './fairyLogic.css'
+import './fairyNature.css'
+import './queenQuiz.css'
+import './bloomPuzzle.css'
+import {startKingdom} from './kingdomView.js'
+import {canVisitKingdom,startStarHunt,summonGem,canSkill,invitationCost} from './game.js'
 import './toybox.css'
 import {petTouch} from './petTouch.js'
 import {toyBox,touchLine,sadLine} from './toybox.js'
@@ -51,6 +65,7 @@ const $=sel=>document.querySelector(sel)
 const game=$('#game'),dialog=$('#dialog'),bar=$('#hud'),action=$('#action'),land=$('#landmarks')
 const toast=$('#toast'),askBox=$('#askFirst'),toybox=$('#toybox')
 let grove=null,groveResult=null,reefAction=null,nextSong=0
+let kingdomVisit=null,hunt=0,diving=null
 let s=newGame(),world=null,page='',sub='',read='',q=null,which=0,restore=null,loaded=true
 let going=false,toastTimer,waitingSave=false
 let indoors=false,night=false,room='',toDoor='',aisle='food'
@@ -529,7 +544,12 @@ function show(pageName='',section='',speak=true){
   gestures.cancel()
   closeToys()
   const current=page
-  if(current==='far')world.stopFar()
+  if(diving){diving.dispose();diving=null}
+  if(current==='far'){
+    kingdomVisit?.dispose()
+    kingdomVisit=null
+    world.stopFar()
+  }
   if(current==='sailing')world.setSailing(null)
   if(current==='trail'){world.setTrail(-1);trailIndex=-1}
   if(current!==pageName)hush()
@@ -555,6 +575,12 @@ function show(pageName='',section='',speak=true){
   const sea=page==='ocean'||page==='reef'
   world.setOcean(sea?Number(sub): -1)
   world.setHome(indoors?s:null,night,room)
+  if(page==='diving'){
+    game.dataset.mode='diving'
+    dialog.innerHTML='';world.showPet(null)
+    diving=diveVisit({host:action,world,s,askBox,save,commit,burst,close:()=>show(),night:()=>night,message})
+    return
+  }
   if(sea){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='ocean'
@@ -569,9 +595,16 @@ function show(pageName='',section='',speak=true){
   if(page==='far'){
     dialog.innerHTML='';world.showPet(null)
     game.dataset.mode='far'
-    const kingdom=sub==='kingdom'
-    read=kingdom?'欢迎来到精灵王国！带上伙伴，去找三颗小星星吧！':'来到岛外世界啦！走一走，找齐三颗小星星吧！'
-    action.innerHTML='<div class="home-world"></div><div class="ocean-header"><h2>'+i(kingdom?'portal':'islands')+(kingdom?'精灵王国':'岛外世界')+'</h2><div class="tools">'+ib('say','speak','再听一遍')+button('exit',i('back')+'返回','big small')+'</div></div><div class="home-nav">'+button('seekStar',i('star')+'找星星 0 / 3','big small')+'</div>'
+    if(sub==='kingdom'||sub==='palace'){
+      if(current!=='far')hunt=startStarHunt(s)
+      kingdomVisit=startKingdom({s,action,askBox,world,section,mask:hunt,commit,save,burst,message,
+        busy:()=>!!playingWith||world.playing||askBox.open,
+        found:mask=>{hunt=mask},
+        enterPalace:()=>show('far','palace'),withUnicorn:()=>show('far','kingdom')})
+      return
+    }
+    read='来到岛外世界啦！走一走，找齐三颗小星星吧！'
+    action.innerHTML='<div class="home-world"></div><div class="ocean-header"><h2>'+i('islands')+'岛外世界'+'</h2><div class="tools">'+ib('say','speak','再听一遍')+button('exit',i('back')+'返回','big small')+'</div></div><div class="home-nav">'+button('seekStar',i('star')+'找星星 0 / 3','big small')+'</div>'
     world.startFar(sub,s,count=>{
       const all=count===3
       const seek=action.querySelector('[data-act="seekStar"]')
@@ -1160,6 +1193,7 @@ function run(value,confirmed=false){
   const before=page
   updateLight()
   if(page!==before)return
+  if(diving){diving.handle(act,k);return}
   if(playingWith){toyAction(act,k,confirmed);return}
   if(opening){
     if(act==='skip'){world.skip();return}
@@ -1203,8 +1237,11 @@ function run(value,confirmed=false){
     message('30 级开启岛外世界','lock',2800,nameOf(s)+'长到三十级，雾就会散去啦！')
     return
   }
-  if(act==='upstairs'&&(!s.mushroom.invitation||playerRank(s).level<20)){
-    message('需要 20 级和精灵王国邀请函','lock',3300,nameOf(s)+'长到二十级，再带上邀请函，就能去精灵王国啦！')
+  if(act==='upstairs'&&!canVisitKingdom(s)){
+    const need=playerRank(s).level<20
+    const line=need?(s.mushroom.invitation?'再升到 20 级就能进门啦':'需要 20 级和精灵王国邀请函')
+      :s.mushroom.tickets>=invitationCost?'找绿树叶换邀请函吧':'蘑菇邀请券 '+s.mushroom.tickets+' / '+invitationCost+'　换邀请函'
+    message(line,'lock',3300,need?'长到二十级，再带上邀请函，就能去精灵王国啦！':'集齐十张蘑菇邀请券，就能找绿树叶换邀请函啦！')
     play('bubble')
     action.querySelector('.stair-lock')?.animate([{background:'#ffe78800'},{background:'#ffe78859',boxShadow:'0 0 0 4px #ffe78a'},{background:'#ffe78800'}],{duration:810})
     return
@@ -1213,6 +1250,7 @@ function run(value,confirmed=false){
     message('今天钓满 5 次啦','fish',2500,'今天已经钓了五次鱼，明天再来吧！')
     return
   }
+  if(kingdomVisit?.handle(act,k))return
   if(!confirmed){
     const prompt=confirmation(s,act,k,page)
     if(prompt){
@@ -1263,6 +1301,15 @@ function run(value,confirmed=false){
       redeemStarTime(Number(k)).then(result=>{
         if(!result.ok)message(result.error,'lock',3000)
       })
+      break
+    case 'dave':
+      if(page)return
+      if(night){message('戴夫休息啦，白天再来','moon',2100,diveLine.rest);return}
+      going=true;toDoor=''
+      world.moveTo(...outfittingSite,()=>{
+        going=false
+        if(!night&&!page)show('diving')
+      },true)
       break
     case 'door':
       if(!page&&['home','store','library','bank'].includes(k)){
@@ -1372,6 +1419,25 @@ function run(value,confirmed=false){
     case 'go':travel(k);break
     case 'mist':if(!page)show('far','outside');break
     case 'skill':say(skillSpeech[Number(k)]);break
+    case 'summon':{
+      if(page!=='pets'||s.active!=='unicorn'||s.kingdom.summoned===today())break
+      if(!canSkill(s,'unicorn')){
+        message(moodValue(companion())?'至少需要 20 点饱食':'陪'+companion().name+'玩一会儿吧！','satiety',2600)
+        break
+      }
+      if(!confirmed){
+        askFirst(askBox,['diamond','今天召唤宝石？成功率 50% · 饱食 −20','每用一次本领，会用掉二十点饱食度。饿了记得喂它哦！','召唤'],()=>run(value,true))
+        break
+      }
+      const result=summonGem(s)
+      if(!result)break
+      commit();show('pets',sub,false)
+      const gem=result.gem
+      play(gem?'correct':'flutter')
+      burst(gem||'star',gem?22:8)
+      message(gem?names[gem]+' +1　已放进宝石柜':'今天没有宝石，明天再试吧！',gem||'unicorn',3100,gem?names[gem]+'。':'')
+      break
+    }
     case 'limit':if(rewardLimits.includes(Number(k))){s.limit=Number(k);notifyChanged('每天 '+k+' 题有奖','gift')}break
     case 'waterAll':{
       const count=waterAll(s)
@@ -1396,7 +1462,8 @@ function run(value,confirmed=false){
       else if(!canGoOut(companion()))message(companion().name+'饿了，留在家里休息','satiety',2800,'伙伴饿啦，回家喂点好吃的吧！')
       break
     case 'exit':
-      if(page==='far')show(sub==='kingdom'&&!night?'library':'')
+      if(page==='far'&&sub==='palace')show('far','kingdom')
+      else if(page==='far')show(sub==='kingdom'&&!night?'library':'')
       else if(page==='reef')show('ocean')
       else if(page==='cropQuiz')show('garden','',false)
       else if(page==='offer')show('shop',aisle,false)
@@ -1414,14 +1481,14 @@ function run(value,confirmed=false){
       world.celebrate();play('love');burst('heart',9)
       break
     case 'ingredient':
-      if(page==='basket'&&ingredients.includes(k)){play('bubble');say(names[k]+'。')}
+      if(page==='basket'&&(ingredients.includes(k)||species.includes(k))){play('bubble');say(names[k]+'。')}
       break
     case 'say':
       // 星光时间银行相关页面不触发语音（防御旧入口残留的 say 动作）。
       // 只按 page 判断：从银行房间打开设置等非星光页面时仍应能朗读。
       if(['bank','starTasks','taskLock','starBank'].includes(page))break
       if(!s.sound){s.sound=true;configureAudio(s);commit()}
-      say(read)
+      say(kingdomVisit?.read()||read)
       break
     case 'audio':case 'music':
       if(act==='audio')s.sound=!s.sound
@@ -1595,10 +1662,13 @@ function tick(){
   const now=Date.now()
   rollStarBankDay()
   updateLight()
+  diving?.tick()
   checkMoods()
   if(!opening&&loaded&&(s.daily.date!==today()||!s.daily.login)){
     if(page==='trail'&&s.blessing.date!==today())show()
     claimLogin()
+    kingdomVisit?.newDay()
+    if(page==='pets'&&s.active==='unicorn'&&!playingWith)show(page,sub,false)
     if(page==='fishing')q=question(s)
     mini?.refreshHint()
     if(!playingWith&&['math','fishing','cropQuiz','settings','garden','shop','friends','store','rewards','mushrooms','mushroomResult'].includes(page))show(page,sub,false)

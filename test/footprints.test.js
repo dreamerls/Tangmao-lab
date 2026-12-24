@@ -20,7 +20,7 @@ test('sand excludes the water, grass, bridge, shipyard and both fishing piers',(
   for(const [,x,z] of trail)assert.ok(sandAt(x,z)&&z>4&&z<12)
 })
 
-test('shoes and all six pets leave alternating imprints aligned to the walk, never while still',()=>{
+test('shoes and all seven pets leave alternating imprints aligned to the walk, never while still',()=>{
   for(const id of ['player',...Object.keys(animals)]){
     const trail=[]
     const walk=stepper((...args)=>trail.push(args))
